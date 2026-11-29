@@ -20,9 +20,11 @@ The first native pass kept too much desktop dashboard structure on the home scre
 - puts a full-width search field and a single scrollable chip row directly under the app bar;
 - moves secondary location/care filters into a Material-style bottom sheet opened by the 48 px filter button;
 - shows a one-line summary (`N of M plants · K need water`) instead of a large bulk-care panel;
-- leaves watering as task-list actions in the Water tab, which already uses the shared due-state logic.
+- leaves due watering as task-list actions in the Water tab, which uses the shared due-state logic.
 
 WebView checks confirm zero `.bulk-care` panels and zero bulk-watering buttons in both compact and 600 dp layouts.
+
+A later follow-up (#103) added room batching to the Water tab: a **Water a room** button opens a bottom-sheet room picker, lists every plant in the chosen room, lets individual plants be left out, and confirms the rest with **Water plants (N)** using the shared `waterPlants` transaction. The collection toolbar remains free of bulk-watering buttons.
 
 ## Screenshots
 

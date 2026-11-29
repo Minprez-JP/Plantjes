@@ -708,6 +708,69 @@
   font-size: var(--text-3xl);
 }
 
+/* Water: the due list stays first, with a second box for batch watering. */
+.mobile-water-room-card {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  padding: var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+}
+
+.mobile-water-room-icon {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  color: var(--blue);
+  background: var(--blue-soft);
+  border-radius: 15px;
+}
+
+.mobile-water-room-copy h2 {
+  margin-bottom: 4px;
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: 500;
+  line-height: var(--leading-tight);
+}
+
+.mobile-water-room-copy p {
+  color: var(--text-muted);
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+}
+
+.mobile-water-room-open {
+  width: 100%;
+  min-height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  color: var(--on-accent);
+  background: var(--green);
+  border: 1px solid var(--green-dark);
+  border-radius: 14px;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
+.mobile-water-notice {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--green-dark);
+  background: var(--green-tint);
+  border: 1px solid var(--green-soft);
+  border-radius: 12px;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
 /* Account: local-first settings with large, obvious backup actions. */
 .mobile-account-card {
   display: grid;
@@ -933,6 +996,66 @@
   gap: var(--space-2);
 }
 
+/* Room watering: review every plant in a room, then confirm the kept ones. */
+.mobile-shell .mobile-room-sheet {
+  max-height: min(88dvh, 760px);
+}
+
+.mobile-shell .mobile-room-list {
+  gap: var(--space-2);
+  padding-bottom: var(--space-4);
+}
+
+.mobile-shell .mobile-room-status {
+  grid-column: 1;
+  color: var(--text-subtle);
+  font-size: var(--text-md);
+}
+
+.mobile-shell .mobile-room-list .mobile-care-row.is-excluded .mobile-care-copy strong {
+  color: var(--text-subtle);
+  text-decoration: line-through;
+}
+
+.mobile-shell .mobile-room-exclude {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  min-width: 108px;
+  min-height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 var(--space-3);
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.mobile-shell .mobile-room-exclude[aria-pressed='true'] {
+  color: var(--coral-ink);
+  background: var(--coral-soft);
+  border-color: var(--coral-line);
+  font-weight: var(--weight-bold);
+}
+
+.mobile-shell .mobile-room-empty {
+  padding: var(--space-4);
+}
+
+.mobile-shell .mobile-room-empty h3 {
+  margin-bottom: var(--space-2);
+  color: var(--ink);
+  font-size: var(--text-lg);
+}
+
+.mobile-shell .mobile-room-confirm {
+  min-height: 56px;
+}
+
 .mobile-shell .form-tabs {
   position: sticky;
   top: 76px;
@@ -1071,7 +1194,8 @@
   }
 
   .mobile-account-screen,
-  .mobile-care-screen {
+  .mobile-care-screen,
+  .mobile-water-room-card {
     max-width: 620px;
   }
 }

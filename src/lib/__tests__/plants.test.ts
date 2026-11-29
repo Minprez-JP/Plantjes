@@ -6,6 +6,7 @@ import {
   formatNextFeeding,
   listPlantLocations,
   selectFertilizerDueRows,
+  selectRoomRows,
   toPlantRows,
 } from '../plants'
 import type { PlantFilters } from '../../types'
@@ -141,6 +142,32 @@ describe('listPlantLocations', () => {
       'Garden',
       'Kitchen',
     ])
+  })
+})
+
+describe('selectRoomRows', () => {
+  it('includes due and upcoming plants in the matching room', () => {
+    expect(selectRoomRows(filterRows, 'Kitchen').map(({ plant }) => plant.name)).toEqual([
+      'Basil',
+      'Mint',
+    ])
+  })
+
+  it('matches the room name case-insensitively and ignores outer whitespace', () => {
+    expect(selectRoomRows(filterRows, '  KITCHEN ').map(({ plant }) => plant.name)).toEqual([
+      'Basil',
+      'Mint',
+    ])
+  })
+
+  it('returns no rows for an unknown or empty room', () => {
+    expect(selectRoomRows(filterRows, 'Greenhouse')).toEqual([])
+    expect(selectRoomRows(filterRows, '  ')).toEqual([])
+  })
+
+  it('never includes plants without a room', () => {
+    expect(selectRoomRows(filterRows, 'Kitchen').some(({ plant }) => plant.name === 'Orchid'))
+      .toBe(false)
   })
 })
 

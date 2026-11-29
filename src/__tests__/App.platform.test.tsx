@@ -49,6 +49,18 @@ const feedRow: PlantRow = {
   fertilizerDaysLeft: -1,
 }
 
+const kitchenRow: PlantRow = {
+  plant: makePlant({
+    id: 3,
+    name: 'Pothos',
+    species: 'Epipremnum aureum',
+    location: 'Kitchen',
+    lastWateredAt: '2026-11-20T00:00:00.000Z',
+  }),
+  daysLeft: 5,
+  fertilizerDaysLeft: null,
+}
+
 function makeJournal(overrides: Partial<PlantJournal> = {}): PlantJournal {
   return {
     rows: [waterRow, feedRow],
@@ -113,6 +125,21 @@ afterEach(() => {
   cleanup()
   window.history.replaceState(null, '', '/')
 })
+
+function openWaterTab() {
+  const nav = screen.getByRole('navigation', { name: /main navigation/i })
+  fireEvent.click(within(nav).getByRole('button', { name: /water/i }))
+  return screen.getByRole('button', { name: 'Water a room' })
+}
+
+function reviewRoom(room: string) {
+  const dialog = screen.getByRole('dialog')
+  fireEvent.change(within(dialog).getByLabelText('Choose a room'), {
+    target: { value: room },
+  })
+  fireEvent.click(within(dialog).getByRole('button', { name: /review \d+ plants?/i }))
+  return dialog
+}
 
 describe('App platform shell', () => {
   it('keeps the existing desktop layout on the web platform', () => {
@@ -317,5 +344,115 @@ describe('App platform shell', () => {
     expect(journal.closeImport).toHaveBeenCalledTimes(1)
     expect(window.location.hash).toBe('#/water')
     expect(screen.getByRole('heading', { name: /water list/i })).toBeTruthy()
+  })
+
+  it('shows the due list and a Water a room action on the mobile water screen', () => {
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    render(<App />)
+
+    openWaterTab()
+
+    expect(screen.getByRole('heading', { name: /water list/i })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /room watering/i })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Water a room' })).toBeTruthy()
+  })
+
+  it('lists every plant in the picked room and waters the plants that were not left out', async () => {
+    journal.rows = [waterRow, feedRow, kitchenRow]
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    render(<App />)
+
+    const trigger = openWaterTab()
+    trigger.focus()
+    fireEvent.click(trigger)
+
+    const dialog = reviewRoom('Living room')
+
+    expect(within(dialog).getByText('Monstera')).toBeTruthy()
+    expect(within(dialog).getByText('Ficus')).toBeTruthy()
+    expect(within(dialog).queryByText('Pothos')).toBeNull()
+
+    const leaveOut = within(dialog).getByRole('button', { name: 'Leave out Ficus' })
+    expect(leaveOut.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(leaveOut)
+    expect(leaveOut.getAttribute('aria-pressed')).toBe('true')
+    expect(within(dialog).getByText('Not watering')).toBeTruthy()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /water plants \(1\)/i }))
+
+    await waitFor(() => expect(journal.waterPlants).toHaveBeenCalledWith([waterRow.plant]))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('status').textContent).toContain('Watered 1 plant.')
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
+  })
+
+  it('disables confirmation and explains the empty state when every plant is left out', () => {
+    journal.rows = [waterRow, feedRow]
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    render(<App />)
+
+    fireEvent.click(openWaterTab())
+    const dialog = reviewRoom('Living room')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Leave out Monstera' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Leave out Ficus' }))
+
+    const confirm = within(dialog).getByRole('button', { name: /water plants \(0\)/i })
+    expect(confirm.hasAttribute('disabled')).toBe(true)
+    expect(within(dialog).getByText('Nothing left to water')).toBeTruthy()
+    expect(journal.waterPlants).not.toHaveBeenCalled()
+  })
+
+  it('cancels room watering with Escape without writing changes', () => {
+    journal.rows = [waterRow, feedRow]
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    render(<App />)
+
+    const trigger = openWaterTab()
+    trigger.focus()
+    fireEvent.click(trigger)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    expect(journal.waterPlants).not.toHaveBeenCalled()
+  })
+
+  it('closes the room sheet before leaving water on Android back', () => {
+    journal.rows = [waterRow, feedRow]
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    render(<App />)
+
+    fireEvent.click(openWaterTab())
+    fireEvent.click(screen.getByRole('button', { name: 'Water a room' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+
+    const backEvent = new CustomEvent('plantjes:back', { cancelable: true })
+    fireEvent(window, backEvent)
+
+    expect(backEvent.defaultPrevented).toBe(true)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(window.location.hash).toBe('#/water')
+    expect(journal.waterPlants).not.toHaveBeenCalled()
+  })
+
+  it('keeps the room sheet open when the batch write fails', async () => {
+    journal.rows = [waterRow, feedRow]
+    journal.waterPlants = vi.fn().mockResolvedValue(false)
+    journal.actionError = 'Could not water plants.'
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    render(<App />)
+
+    fireEvent.click(openWaterTab())
+    const dialog = reviewRoom('Living room')
+    fireEvent.click(within(dialog).getByRole('button', { name: /water plants \(2\)/i }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('Could not water plants.')
+    })
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(journal.waterPlants).toHaveBeenCalledTimes(1)
   })
 })

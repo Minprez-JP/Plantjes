@@ -31,7 +31,7 @@ the requirement traceability matrix are in
   - `useObjectUrl.ts` — creates and revokes a blob object URL.
 - `src/lib/` holds framework-free domain logic:
   - `dates.ts` — watering and feeding countdowns plus date labels.
-  - `plants.ts` — winter hardiness, temperature/humidity/soil formatting, row derivation, combined filtering, location derivation, and due selection for watering and feeding.
+  - `plants.ts` — winter hardiness, temperature/humidity/soil formatting, row derivation, combined filtering, location derivation, room selection, and due selection for watering and feeding.
   - `backup.ts` — the versioned `.plantjes` document format, export serialization, file-name rules, and defensive import parsing/validation.
   - `locations.ts` — location name normalization, validation, duplicate matching, and alphabetical sorting.
   - `plantForm.ts` — default form values plus `FormData` parsing and validation for the plant form and the care shortcut.
@@ -129,6 +129,7 @@ The date helpers live in `src/lib/dates.ts`; row derivation, filtering, and rang
 - `filterPlantRows` combines four filters with AND: environment, location, care state, and search. Location matching reuses `normalizeLocationName`, so case and surrounding whitespace do not split a group. The care filter uses `isWateringDue` (`daysLeft <= 0`) or `isFeedingDue` (tracked feeding with `fertilizerDaysLeft <= 0`). Search is case-insensitive and checks only name, species, and location. Visible plants are sorted by soonest watering date.
 - `listPlantLocations` derives the location-filter options from the plants themselves, omits empty locations, deduplicates case-insensitively, and sorts alphabetically. A location that disappears from the collection resets the filter to `Any location`.
 - Bulk watering uses the visible rows as its group. `Water due` selects visible rows with `isWateringDue`; `Water all shown` selects every visible row after confirmation. `waterPlants` writes the whole batch in one Dexie transaction with a shared `lastWateredAt`, then updates hook state once and returns whether the batch committed.
+- Mobile room watering uses `listPlantLocations` for the room picker and `selectRoomRows` for every plant in the chosen room, due or not. The sheet keeps a local set of excluded plant IDs, and **Water plants (N)** sends only the remaining plants through the same `waterPlants` transaction. Excluding everyone disables confirmation and shows an empty-state message.
 - `formatTemperatureRange` displays the normalized values as `minimum–maximum°C`, using a typographic minus sign for negative values (for example, `−10–30°C`).
 - Winter hardiness uses the shared `WINTER_HARDY_THRESHOLD` constant (`-10`): values at the threshold are hardy. Saving recomputes the stored boolean from the minimum temperature; an unset minimum makes it `false`, and the badge is hidden until a minimum is provided.
 - `PlantCard` displays the winter-hardiness badge only when `environment` is `Outdoor`; the value remains stored for indoor plants but is not shown. The draft-sensitivity badge is the indoor counterpart: it appears only for indoor plants whose `draftSensitive` value is `true`.
@@ -138,7 +139,7 @@ The interval is measured in elapsed 24-hour periods, not calendar days, and due 
 
 ## UI components and forms
 
-`App` composes the page and passes hook state down; it holds no state of its own. `usePlantJournal` owns the loaded plants, dialog visibility, the plant being edited, loading, and database/save error text. `CollectionSection` owns the environment, location, care, and search filters, the derived location options, the bulk-care bar, and its success notice because they only affect that section.
+`App` composes the page and passes hook state down; it holds no state of its own. `usePlantJournal` owns the loaded plants, dialog visibility, the plant being edited, loading, and database/save error text. `CollectionSection` owns the environment, location, care, and search filters, the derived location options, the bulk-care bar, and its success notice because they only affect that section. `MobileShell` owns the selected screen and the room-watering sheet's step, room, and exclusions; the sheet closes on success, shows a `role="status"` confirmation on the Water tab, and stays open on a failed batch so the shared error banner is visible.
 
 - `PlantCard` presents a plant and dispatches callbacks for edit, delete, watering, fertilizing, and notes. It reads both countdowns from the `PlantRow` instead of recalculating them. When `fertilizeEveryDays` is set, a full-width feeding row appears with the interval and optional fertilizer type, a `Fertilize` button is shown on the left of the footer, and the feed button uses the gold accent plus the coral due style when due. The footer keeps the care actions on one row with the compact, icon-led last-watered date centered between them, even when feeding is enabled. Pruning details are available through the scissors action rather than repeated in the card text.
 - `EmptyState` offers the first-add action when the database has no records.
