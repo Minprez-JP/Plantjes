@@ -32,6 +32,10 @@ This is the canonical entry point for the local-run Android APK work. The shared
 | [Issue #38 evidence](./docs/mobile-apk/screenshots/issue-38/README.md) | Viewport, safe-area, touch-target and screenshot evidence for the native UX pass |
 | [Issue #93 evidence](./docs/mobile-apk/screenshots/issue-93/README.md) | Compact collection browse rows, inline expansion, and dialog polish evidence |
 
+## Android permissions
+
+The APK requests only `CAMERA`, and only after the user taps **Take photo**, reads the in-app rationale, and confirms. The camera is used solely to add a photo to a plant card. It captures into an app-private cache file that is read into memory and deleted on success, cancel, and retake. It is optional: a plant can be created, watered, edited, imported, and exported with no photo or with camera access denied, and the gallery/file picker remains available. No `INTERNET`, `READ_EXTERNAL_STORAGE`, or `WRITE_EXTERNAL_STORAGE` permission is requested. Photos stay in local IndexedDB and are never uploaded.
+
 ## Phase summary
 
 | Phase | Dates | Milestone | Outcome |

@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- CAMERA is requested only when the user taps Take photo, to add a plant photo. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -36,5 +40,5 @@
         </provider>
     </application>
 
-    <!-- Permissions: none. The packaged app loads local assets only. -->
+    <!-- CAMERA is the only permission. The packaged app loads local assets only. -->
 </manifest>
