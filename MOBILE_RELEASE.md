@@ -39,6 +39,46 @@ This is the canonical entry point for the local-run Android APK work. The shared
 
 The APK requests only `CAMERA`, and only after the user taps **Take photo**, reads the in-app rationale, and confirms. The camera is used solely to add a photo to a plant card. It captures into an app-private cache file that is read into memory and deleted on success, cancel, and retake. It is optional: a plant can be created, watered, edited, imported, and exported with no photo or with camera access denied, and the gallery/file picker remains available. No `INTERNET`, `READ_EXTERNAL_STORAGE`, or `WRITE_EXTERNAL_STORAGE` permission is requested. Photos stay in local IndexedDB and are never uploaded.
 
+## Current release
+
+| Item | Value |
+| --- | --- |
+| Pre-release | [v1.2.3 — Plantjes. Android pre-release](https://github.com/Minprez-JP/Plantjes/releases/tag/v1.2.3) |
+| Version | `1.2.3` (`versionCode=123`, Android `versionName=1.2.3`, `package.json` 1.2.3) |
+| Tagged source commit | [`951b627`](https://github.com/Minprez-JP/Plantjes/commit/951b627392aa9f44b3c0582885ca3852a94312e3) |
+| Merged `main` commit | [`9b4a57c`](https://github.com/Minprez-JP/Plantjes/commit/9b4a57ca73b548226d3c9df96578a5d4cf77bb76) |
+| APK | `app-debug.apk`, 8,715,142 bytes, SHA-256 `8E456D74D30788034C4F88D8D67B3701265043F9642DFCBE7D273DAE95AD6349` |
+| Device evidence | Android 17 / API 37 Pixel_10 AVD; [issue #51 screenshots and permission states](./docs/mobile-apk/screenshots/issue-51/README.md) |
+| Signing | Debug-signed engineering build; no signed store APK in this release |
+
+## Install, backup, uninstall and rollback
+
+Install or upgrade from the pre-release assets:
+
+```powershell
+gh release download v1.2.3 --repo Minprez-JP/Plantjes --pattern app-debug.apk
+adb install -r app-debug.apk
+```
+
+Plant and care data are stored locally in IndexedDB. Before uninstalling or downgrading, use the app's **Export** action and keep the exported file outside the app's data directory; uninstalling removes app-local data.
+
+```powershell
+adb uninstall nl.plantjes.app
+```
+
+To roll back to the previous engineering APK while preserving data, download v1.2.2 and allow the lower version code:
+
+```powershell
+gh release download v1.2.2 --repo Minprez-JP/Plantjes --pattern app-debug.apk --dir ./rollback-v1.2.2
+adb install -r -d .\rollback-v1.2.2\app-debug.apk
+```
+
+Rollback is supported only when the old and new APKs use the same signing key and the export/backup has been verified. Debug-signed builds are for local sideloading and are not a store upgrade path.
+
+## Support
+
+Report APK issues with the repository's [new-issue form](https://github.com/Minprez-JP/Plantjes/issues/new/choose), using the `mobile` and `apk` labels and the guidance in [CONTRIBUTING.md](./CONTRIBUTING.md). Include the APK version, device model, Android version, `adb shell dumpsys package nl.plantjes.app` permission state, reproduction steps, and screenshots or logs. Track mobile work on the [Plantjes mobile board](https://github.com/users/Minprez-JP/projects/3); camera-specific source of truth is [#51](https://github.com/Minprez-JP/Plantjes/issues/51), with device evidence linked above.
+
 ## Phase summary
 
 | Phase | Dates | Milestone | Outcome |
