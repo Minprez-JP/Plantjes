@@ -104,6 +104,20 @@ export function listPlantLocations(plants: readonly Plant[]): string[] {
   ))
 }
 
+/**
+ * Every plant in a room, whether or not it is due for watering. Room names
+ * match case-insensitively and ignore surrounding whitespace, like the
+ * collection filter. Rows stay sorted by soonest watering.
+ */
+export function selectRoomRows(rows: readonly PlantRow[], room: string): PlantRow[] {
+  const normalizedRoom = normalizeLocationName(room).normalizedName
+  if (!normalizedRoom) return []
+
+  return rows
+    .filter(({ plant }) => normalizeLocationName(plant.location).normalizedName === normalizedRoom)
+    .sort((first, second) => first.daysLeft - second.daysLeft)
+}
+
 /** Number of plants with a feeding schedule, regardless of due state. */
 export function countTrackedFeeding(rows: PlantRow[]) {
   return rows.reduce(
