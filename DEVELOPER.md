@@ -19,7 +19,7 @@ the requirement traceability matrix are in
   - `PlantCard.tsx` — a single memoized plant card, including its local photo object URL and care action buttons.
   - `CareSidebar.tsx` — watering list, feeding list, and privacy note.
   - `EmptyState.tsx` — first-run prompt.
-  - `PlantDialog.tsx` — the four-tab add/edit form, local field state, keyboard tab handling, and validation feedback.
+  - `PlantDialog.tsx` — the five-tab add/edit form, local field state, keyboard tab handling, validation feedback, and the native-only camera action.
   - `CareDialog.tsx` — the read-only pruning details dialog (with edit mode) opened from a plant card.
   - `ExportDialog.tsx` — backup file-name entry, validation, and download action.
   - `ImportDialog.tsx` — `.plantjes` file picker, parse feedback, replacement preview, and confirmation.
@@ -31,6 +31,7 @@ the requirement traceability matrix are in
   - `useObjectUrl.ts` — creates and revokes a blob object URL.
 - `src/lib/` holds framework-free domain logic:
   - `dates.ts` — watering and feeding countdowns plus date labels.
+  - `cameraCapture.ts` — the Capacitor Camera permission and capture adapter that returns a normal validated `File`.
   - `plants.ts` — winter hardiness, temperature/humidity/soil formatting, row derivation, combined filtering, location derivation, room selection, and due selection for watering and feeding.
   - `backup.ts` — the versioned `.plantjes` document format, export serialization, file-name rules, and defensive import parsing/validation.
   - `locations.ts` — location name normalization, validation, duplicate matching, and alphabetical sorting.
@@ -98,6 +99,8 @@ Plant fields are:
 When adding a plant, `createdAt`, `lastWateredAt`, and the feeding timestamp are initialized to the current time when the schedule is enabled. Editing uses `put` with the existing ID and preserves the existing watering and feeding timestamps for active schedules. Soil and pruning details are part of `PlantFormValues`, so the Soil and Care tabs write the same record as the other fields; the pre-filled controls mean an edit keeps existing values unless the user changes them. Notes are deliberately not part of `PlantFormValues`: `buildPlantRecord` carries `previous.notes` forward when the add/edit form saves, and the note dialog updates only `notes`. Watering updates only `lastWateredAt`; fertilizing updates only `lastFertilizedAt`. Saving the pruning shortcut dialog updates only the pruning fields. Deletion removes the record after browser confirmation.
 
 The photo upload is read from the form as a `File`, downscaled to at most 1600 px on its longest side, and re-encoded (WebP where supported, otherwise JPEG) before being written with the plant record. Re-encoding is skipped when the source is already small or cannot be decoded, and the smaller of the original and optimized blob is kept. New uploads are marked with `imageOptimized`; the startup pass marks older photos after checking them once. IndexedDB structured-clones the blob, so it remains stored across page reloads. Since `imageBlob` and `imageOptimized` are not indexed fields, adding them does not require changing the current Dexie object-store schema version; pre-existing records simply have no blob until a photo is uploaded. Removing a stored photo clears `imageBlob` and resets `imageOptimized` on the updated record.
+
+On native Android, the Picture tab also offers **Take photo**. `cameraCapture.ts` shows no permission prompt on load: the component presents a short local rationale, then asks only for `CAMERA` when the user continues. It uses the Camera plugin's full-resolution app-private cache file, reads those bytes with the pinned Filesystem plugin, and deletes every `PIC_*` cache file before and after each capture so cancel and retake leave no orphan files. The helper checks the MIME allowlist and 15 MB cap before creating a `File`, then the existing form and `savePlant` path downscales and stores it exactly like a gallery upload. Cancel or denial leaves the current photo untouched and gallery selection available.
 
 When rendering a card, the `useObjectUrl` hook creates a temporary object URL from `imageBlob` with `URL.createObjectURL`. Its effect cleanup revokes the URL when the component unmounts or its blob changes. The URL is only a display handle; it is not persisted. `PlantCard` displays the photo through an `<img loading="lazy" decoding="async">`, which lets the browser decode off-screen cards on demand instead of holding every full bitmap in memory. The uploaded blob is shown when present; otherwise, the app uses the decorative fallback image. `PlantCard` is memoized and receives stable callbacks, so typing in search or changing filters does not re-render unchanged cards. The edit form preserves an existing blob unless a replacement is selected or the remove-photo checkbox is checked.
 

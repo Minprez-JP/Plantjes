@@ -9,6 +9,7 @@ import {
 import {
   AlertCircle,
   ArrowDown,
+  Camera,
   Check,
   ChevronDown,
   Droplets,
@@ -24,6 +25,11 @@ import {
 } from 'lucide-react'
 import type { Plant, PlantEnvironment, PlantLocation } from '../db'
 import { useObjectUrl } from '../hooks/useObjectUrl'
+import {
+  capturePlantPhoto,
+  ensureCameraPermission,
+  type CameraCaptureFailureReason,
+} from '../lib/cameraCapture'
 import {
   DEFAULT_FEEDING_DAYS,
   EDIBILITY_OPTIONS,
@@ -42,6 +48,7 @@ import {
   TOXICITY_OPTIONS,
 } from '../lib/constants'
 import { EMPTY_PLANT_FORM, parsePlantForm, type PlantFormIssue } from '../lib/plantForm'
+import { isNativeMobilePlatform } from '../lib/platform'
 import type {
   AddLocationResult,
   PlantFormSubmission,
@@ -104,6 +111,25 @@ function panelId(tab: PlantFormTab) {
   return `plant-form-panel-${tab}`
 }
 
+function cameraFailureMessage(reason: CameraCaptureFailureReason, maxImageMb: number): string {
+  switch (reason) {
+    case 'cancelled':
+      return ''
+    case 'denied':
+      return 'Camera access is off. You can still choose a photo from the gallery.'
+    case 'unavailable':
+      return 'Camera capture is not available here. You can still choose a photo from the gallery.'
+    case 'invalid-format':
+      return 'That photo format is not supported. Choose a JPEG, PNG, WebP, AVIF, BMP, or GIF image.'
+    case 'too-large':
+      return `That photo is larger than ${maxImageMb} MB. Choose a smaller one.`
+    case 'error':
+      return 'The photo could not be taken. You can still choose a photo from the gallery.'
+    default:
+      return ''
+  }
+}
+
 export function PlantDialog({
   plant,
   locations,
@@ -128,6 +154,10 @@ export function PlantDialog({
   )
   const [imageFile, setImageFile] = useState<File | undefined>()
   const [removeImage, setRemoveImage] = useState(false)
+  const canTakePhoto = isNativeMobilePlatform()
+  const [cameraRationale, setCameraRationale] = useState(false)
+  const [cameraBusy, setCameraBusy] = useState(false)
+  const [cameraMessage, setCameraMessage] = useState('')
   const [validationError, setValidationError] = useState<PlantFormIssue | null>(null)
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
@@ -135,6 +165,8 @@ export function PlantDialog({
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
   const locationSelectRef = useRef<HTMLSelectElement>(null)
   const locationInputRef = useRef<HTMLInputElement>(null)
+  const cameraButtonRef = useRef<HTMLButtonElement>(null)
+  const cameraContinueRef = useRef<HTMLButtonElement>(null)
   const existingPhotoUrl = useObjectUrl(plant?.imageBlob)
   const selectedPhotoUrl = useObjectUrl(imageFile)
   const photoUrl = selectedPhotoUrl || (removeImage ? '' : existingPhotoUrl)
@@ -160,6 +192,10 @@ export function PlantDialog({
     if (addingLocation) locationInputRef.current?.focus()
   }, [addingLocation])
 
+  useEffect(() => {
+    if (cameraRationale) cameraContinueRef.current?.focus()
+  }, [cameraRationale])
+
   // Wait for the failing panel to become visible, then move focus to its control.
   useEffect(() => {
     if (!validationError) return
@@ -182,7 +218,9 @@ export function PlantDialog({
     event.preventDefault()
     if (savingRef.current) return
 
-    const result = parsePlantForm(new FormData(event.currentTarget), locations)
+    const data = new FormData(event.currentTarget)
+    if (imageFile) data.set('imageFile', imageFile)
+    const result = parsePlantForm(data, locations)
 
     if (!result.ok) {
       setValidationError({
@@ -233,7 +271,39 @@ export function PlantDialog({
   function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     setImageFile(file)
+    setCameraMessage('')
     if (file) setRemoveImage(false)
+  }
+
+  function closeCameraRationale() {
+    setCameraRationale(false)
+    cameraButtonRef.current?.focus()
+  }
+
+  async function handleCameraContinue() {
+    if (cameraBusy) return
+    setCameraBusy(true)
+    setCameraMessage('')
+
+    const permission = await ensureCameraPermission()
+    if (permission !== 'granted') {
+      setCameraBusy(false)
+      closeCameraRationale()
+      setCameraMessage(cameraFailureMessage(permission, maxImageMb))
+      return
+    }
+
+    const result = await capturePlantPhoto()
+    setCameraBusy(false)
+    closeCameraRationale()
+
+    if (result.ok) {
+      setImageFile(result.file)
+      setRemoveImage(false)
+      return
+    }
+
+    setCameraMessage(cameraFailureMessage(result.reason, maxImageMb))
   }
 
   async function handleAddLocation() {
@@ -720,6 +790,47 @@ export function PlantDialog({
                 {photoPreview}
                 <span className="photo-preview-note">{photoNote}</span>
               </div>
+              {canTakePhoto && (
+                <div className="camera-actions field-wide">
+                  <button
+                    ref={cameraButtonRef}
+                    type="button"
+                    className="button button-quiet"
+                    onClick={() => setCameraRationale(true)}
+                    disabled={cameraBusy}
+                  >
+                    <Camera size={16} /> {cameraBusy ? 'Taking photo…' : 'Take photo'}
+                  </button>
+                  <small className="field-hint">Opens the camera. The photo stays on this device.</small>
+                </div>
+              )}
+              {canTakePhoto && cameraRationale && (
+                <div className="camera-rationale field-wide" role="note">
+                  <p>Use the camera only to add a photo to this plant. The image is saved on this device and is not uploaded.</p>
+                  <div className="camera-rationale-actions">
+                    <button
+                      ref={cameraContinueRef}
+                      type="button"
+                      className="button button-primary"
+                      onClick={handleCameraContinue}
+                      disabled={cameraBusy}
+                    >
+                      Continue
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-quiet"
+                      onClick={closeCameraRationale}
+                      disabled={cameraBusy}
+                    >
+                      Not now
+                    </button>
+                  </div>
+                </div>
+              )}
+              {cameraMessage && (
+                <p className="camera-message field-wide" role="status">{cameraMessage}</p>
+              )}
               <label className="field field-wide">
                 <span>Plant photo <small>Optional, stored on this device</small></span>
                 <input

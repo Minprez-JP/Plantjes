@@ -24,7 +24,9 @@
     "security:check": "npm audit --audit-level=high --omit=dev && npm run security:reports && npm test && npm run build && npm run verify:mobile-shell && npm run verify:no-egress"
   },
   "dependencies": {
+    "@capacitor/camera": "8.2.7",
     "@capacitor/core": "8.6.2",
+    "@capacitor/filesystem": "8.1.6",
     "dexie": "^4.4.7",
     "lucide-react": "^1.77.0",
     "react": "^19.3.1",
