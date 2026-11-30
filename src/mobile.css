@@ -840,11 +840,35 @@
   font-weight: var(--weight-bold);
 }
 
+.mobile-account-action:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
 .mobile-account-footnote {
   margin: var(--space-5) 2px calc(var(--space-4) + var(--mobile-safe-bottom));
   color: var(--text-muted);
   font-size: var(--text-md);
   line-height: var(--leading-snug);
+}
+
+.mobile-account-card .mobile-account-footnote {
+  margin: 0;
+}
+
+.mobile-account-form {
+  width: 100%;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.mobile-account-form .mobile-filter-field {
+  display: grid;
+  gap: 6px;
+}
+
+.mobile-account-form input {
+  width: 100%;
 }
 
 /* Dialogs become Material-style bottom sheets on the native shell. */

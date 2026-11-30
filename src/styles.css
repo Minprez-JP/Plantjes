@@ -289,60 +289,14 @@ img {
   box-shadow: 0 0 0 3px var(--green-soft);
 }
 
-.local-badge-group {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
+.local-badge.is-cloud .local-dot {
+  background: #4a90d9;
+  box-shadow: 0 0 0 3px rgba(74, 144, 217, 0.18);
 }
 
-.backup-actions {
-  display: flex;
-  gap: 4px;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateX(-4px);
-  transition:
-    opacity var(--transition),
-    transform var(--transition);
-}
-
-.local-badge-group:hover .backup-actions,
-.local-badge-group:focus-within .backup-actions {
-  opacity: 1;
-  pointer-events: auto;
-  transform: none;
-}
-
-.backup-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 8px;
-  color: var(--text-muted);
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  line-height: 1;
-  transition:
-    background var(--transition),
-    border-color var(--transition),
-    color var(--transition);
-}
-
-.backup-action:hover {
-  color: var(--green);
-  background: var(--green-tint);
-  border-color: var(--green-soft);
-}
-
-@media (hover: none) {
-  .backup-actions {
-    opacity: 1;
-    pointer-events: auto;
-    transform: none;
-  }
+.topbar-account {
+  padding: 8px 12px;
+  font-size: var(--text-sm);
 }
 
 /* =========================================================================
@@ -2349,6 +2303,108 @@ img {
   width: min(520px, 100%);
 }
 
+.account-dialog-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+  padding: var(--space-4);
+  margin-bottom: var(--space-5);
+  background: var(--green-tint);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.account-dialog-icon {
+  grid-row: span 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--green);
+  background: var(--surface-raised);
+  border: 1px solid var(--green-soft);
+  border-radius: 12px;
+}
+
+.account-dialog-copy h3 {
+  margin: 0 0 4px;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+}
+
+.account-dialog-copy p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+}
+
+.account-dialog-login {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.account-dialog-hint {
+  grid-column: 2;
+  margin: 0;
+}
+
+.account-login-form {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.account-login-form .field {
+  display: grid;
+  gap: 6px;
+}
+
+.account-login-form .field > span {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-soft);
+}
+
+.account-dialog-error {
+  color: var(--coral);
+  margin: 0;
+}
+
+.account-dialog-backup {
+  padding: 0 0 var(--space-5);
+  border-top: 1px solid var(--line-soft);
+}
+
+.account-dialog-backup .eyebrow {
+  margin-top: var(--space-5);
+}
+
+.account-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@media (max-width: 680px) {
+  .account-dialog-card {
+    grid-template-columns: auto 1fr;
+  }
+
+  .account-dialog-login,
+  .account-dialog-hint {
+    grid-column: 1 / -1;
+  }
+
+  .account-dialog-login {
+    width: 100%;
+  }
+}
+
 .backup-form {
   display: flex;
   flex-direction: column;
@@ -2602,17 +2658,11 @@ img {
     height: 8px;
   }
 
-  .backup-actions {
-    opacity: 1;
-    pointer-events: auto;
-    transform: none;
+  .topbar-account {
+    padding: 9px;
   }
 
-  .backup-action {
-    padding: 6px;
-  }
-
-  .backup-action span {
+  .topbar-account span {
     display: none;
   }
 

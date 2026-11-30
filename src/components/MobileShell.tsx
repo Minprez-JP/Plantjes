@@ -55,6 +55,8 @@ function writeMobileHash(screen: MobileScreen, mode: 'push' | 'replace') {
   else window.history.replaceState(window.history.state, '', next)
 }
 
+import type { CloudSession } from '../lib/cloudAuth'
+
 interface MobileShellProps {
   rows: PlantRow[]
   dueRows: PlantRow[]
@@ -72,6 +74,12 @@ interface MobileShellProps {
   onDeletePlant: (plant: Plant) => void
   onImport: () => void
   onExport: () => void
+  cloudSession: CloudSession | null
+  cloudConfigured: boolean
+  cloudBusy: boolean
+  cloudError: string
+  onCloudLogin: (accountName: string, password: string) => Promise<boolean>
+  onCloudLogout: () => Promise<void>
   children: ReactNode
 }
 
@@ -92,6 +100,12 @@ export function MobileShell({
   onDeletePlant,
   onImport,
   onExport,
+  cloudSession,
+  cloudConfigured,
+  cloudBusy,
+  cloudError,
+  onCloudLogin,
+  onCloudLogout,
   children,
 }: MobileShellProps) {
   const [screen, setScreen] = useState<MobileScreen>('collection')
@@ -208,6 +222,12 @@ export function MobileShell({
               plantCount={rows.length}
               onImport={onImport}
               onExport={onExport}
+              cloudSession={cloudSession}
+              cloudConfigured={cloudConfigured}
+              cloudBusy={cloudBusy}
+              cloudError={cloudError}
+              onLogin={onCloudLogin}
+              onLogout={onCloudLogout}
             />
           )}
         </main>
@@ -603,20 +623,66 @@ interface MobileAccountScreenProps {
   plantCount: number
   onImport: () => void
   onExport: () => void
+  cloudSession: CloudSession | null
+  cloudConfigured: boolean
+  cloudBusy: boolean
+  cloudError: string
+  onLogin: (accountName: string, password: string) => Promise<boolean>
+  onLogout: () => Promise<void>
 }
 
-function MobileAccountScreen({ plantCount, onImport, onExport }: MobileAccountScreenProps) {
+function MobileAccountScreen({
+  plantCount, onImport, onExport, cloudSession, cloudConfigured, cloudBusy, cloudError, onLogin, onLogout,
+}: MobileAccountScreenProps) {
+  const [accountName, setAccountName] = useState('')
+  const [password, setPassword] = useState('')
+  const [localError, setLocalError] = useState('')
+  const signedIn = cloudSession !== null
+  const canLogin = cloudConfigured && !cloudBusy && accountName.trim().length > 0 && password.length > 0
+
   return (
     <section className="mobile-account-screen">
       <header className="mobile-screen-heading">
-        <p className="mobile-eyebrow">LOCAL JOURNAL</p>
-        <h1>Your data stays here</h1>
-        <p>Plantjes for Android does not use an online account.</p>
+        <p className="mobile-eyebrow">ACCOUNT</p>
+        <h1>Your account</h1>
+        <p>{signedIn ? 'Your journal is connected to cloud sync.' : 'Plantjes is local-first. You can optionally log in when cloud sync is available.'}</p>
       </header>
 
       <div className="mobile-account-card">
         <span className="mobile-account-icon"><UserRound size={24} aria-hidden="true" /></span>
-        <h2>Plant database</h2>
+        <h2>{signedIn ? 'Signed in' : 'Cloud sync'}</h2>
+        <p>{signedIn ? `Signed in as ${cloudSession.account.accountName}.` : 'Sign in with your Plantjes account to access cloud sync.'}</p>
+        {signedIn ? (
+          <div className="mobile-account-actions">
+            <button type="button" className="mobile-account-action is-primary" disabled={cloudBusy} onClick={() => { void onLogout() }}>
+              {cloudBusy ? 'Signing out…' : 'Log out'}
+            </button>
+          </div>
+        ) : (
+          <form
+            className="mobile-account-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              setLocalError('')
+              if (!cloudConfigured) { setLocalError('Cloud login is not configured in this build.'); return }
+              void onLogin(accountName, password).then((ok) => { if (ok) { setPassword(''); setLocalError('') } })
+            }}
+          >
+            <label className="mobile-filter-field"><span>Account name</span><input type="text" autoComplete="username" value={accountName} onChange={(e) => setAccountName(e.target.value)} disabled={cloudBusy} /></label>
+            <label className="mobile-filter-field"><span>Password</span><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={cloudBusy} /></label>
+            {(localError || cloudError) && <p className="mobile-account-footnote" role="alert">{localError || cloudError}</p>}
+            {!cloudConfigured && <p className="mobile-account-footnote">Cloud login is not configured in this build.</p>}
+            <div className="mobile-account-actions">
+              <button type="submit" className="mobile-account-action is-primary" disabled={!canLogin}>
+                {cloudBusy ? 'Signing in…' : 'Log in'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      <div className="mobile-account-card">
+        <h2>Local backup</h2>
         <p>
           Your {plantCount} {plantCount === 1 ? 'plant is' : 'plants are'} saved on this device.
           Export a <code>.plantjes</code> file to keep a backup, or import one to restore a journal.
@@ -626,15 +692,11 @@ function MobileAccountScreen({ plantCount, onImport, onExport }: MobileAccountSc
           <button type="button" className="mobile-account-action" onClick={onImport}>
             <Upload size={18} aria-hidden="true" /> Import backup
           </button>
-          <button type="button" className="mobile-account-action is-primary" onClick={onExport}>
+          <button type="button" className="mobile-account-action" onClick={onExport}>
             <Download size={18} aria-hidden="true" /> Export backup
           </button>
         </div>
       </div>
-
-      <p className="mobile-account-footnote">
-        No cloud sync, analytics or remote assets are used in this build.
-      </p>
     </section>
   )
 }

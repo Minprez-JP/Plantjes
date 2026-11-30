@@ -1,12 +1,13 @@
-import { Download, PlantPot, Plus, Upload } from 'lucide-react'
+import { PlantPot, Plus, UserRound } from 'lucide-react'
 
 interface TopBarProps {
   onAddPlant: () => void
-  onExport: () => void
-  onImport: () => void
+  onOpenAccount: () => void
+  cloudSignedIn?: boolean
 }
 
-export function TopBar({ onAddPlant, onExport, onImport }: TopBarProps) {
+export function TopBar({ onAddPlant, onOpenAccount, cloudSignedIn = false }: TopBarProps) {
+  const savedLabel = cloudSignedIn ? 'Saved in the cloud' : 'Saved on this device'
   return (
     <header className="topbar">
       <a className="brand" href="#top" aria-label="Plantjes home">
@@ -14,32 +15,19 @@ export function TopBar({ onAddPlant, onExport, onImport }: TopBarProps) {
         <span>Plantjes<span className="brand-period">.</span></span>
       </a>
       <div className="topbar-right">
-        <div className="local-badge-group">
-          <span className="local-badge">
-            <span className="local-dot" />
-            <span className="local-badge-text">Saved on this device</span>
-          </span>
-          <div className="backup-actions" role="group" aria-label="Back up your plant journal">
-            <button
-              type="button"
-              className="backup-action"
-              onClick={onImport}
-              aria-label="Import a plant journal backup"
-              title="Import a .plantjes backup"
-            >
-              <Upload size={14} /> <span>Import</span>
-            </button>
-            <button
-              type="button"
-              className="backup-action"
-              onClick={onExport}
-              aria-label="Export a plant journal backup"
-              title="Export a .plantjes backup"
-            >
-              <Download size={14} /> <span>Export</span>
-            </button>
-          </div>
-        </div>
+        <span className={cloudSignedIn ? 'local-badge is-cloud' : 'local-badge'}>
+          <span className="local-dot" />
+          <span className="local-badge-text">{savedLabel}</span>
+        </span>
+        <button
+          type="button"
+          className="button button-outline topbar-account"
+          onClick={onOpenAccount}
+          aria-label="Open account"
+          title="Account"
+        >
+          <UserRound size={16} /> <span>Account</span>
+        </button>
         <button className="button button-primary top-add" onClick={onAddPlant}>
           <Plus size={17} /> <span>Add plant</span>
         </button>
