@@ -383,7 +383,7 @@ beforeAll(async () => {
   const loaded = client.waitFor('Page.loadEventFired')
   await client.send('Page.navigate', { url: `${origin}/` })
   await loaded
-  await waitForExpression(`document.body.innerText.includes('Import')`)
+  await waitForExpression(`document.body.innerText.includes('Account')`)
 }, 120_000)
 
 afterAll(async () => {
@@ -400,7 +400,9 @@ describe('browser no-egress regression', () => {
     assertNoEgress(0, 'initial load')
 
     let mark = requests.length
-    await clickButton('Import')
+    await clickByAriaLabel('Open account')
+    await waitForExpression(`!!document.querySelector('[role="dialog"]')`)
+    await clickButton('Import backup')
     await waitForExpression(`!!document.querySelector('input[type="file"]')`)
     await setFileInput('input[type="file"]', backupPath)
     await waitForExpression(`document.body.innerText.includes('Backup validated.')`)
@@ -436,8 +438,10 @@ describe('browser no-egress regression', () => {
     assertNoEgress(mark, 'photo remove')
 
     mark = requests.length
-    await clickButton('Export')
+    await clickByAriaLabel('Open account')
     await waitForExpression(`!!document.querySelector('[role="dialog"]')`)
+    await clickButton('Export backup')
+    await waitForExpression(`document.querySelectorAll('[role="dialog"]').length > 0 && document.body.innerText.includes('Export your plant journal')`)
     await submitDialog('Export')
     const download = await waitForDownload()
     expect(download).toMatch(/plantjes-backup-.*\.plantjes$/)
