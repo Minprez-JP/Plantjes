@@ -110,7 +110,7 @@ Security triage follows [SECURITY_TESTING.md](https://github.com/Minprez-JP/Plan
 1. Freeze changes on `main` and tag the release commit.
 2. Increment `versionCode` and align `versionName` with `package.json`.
 3. Build the desktop bundle and the Android APK from the same tag.
-4. Sign the release APK using keystore material stored outside the repository.
+4. For a prerelease, use the documented debug-signed APK; for a production release, sign with keystore material stored outside the repository.
 5. Record the commit/tag, APK hash, size and device matrix in issue #44.
 6. Publish release notes and install guidance in `MOBILE_RELEASE.md`.
 7. Rollback: install the previous signed APK with `adb install -r`; because Dexie data stays on device, instruct users to export a `.plantjes` backup before downgrading and never to clear app data during rollback.

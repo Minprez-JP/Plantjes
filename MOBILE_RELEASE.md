@@ -1,6 +1,6 @@
 # Plantjes mobile APK release
 
-Status: **M1 go — scaffold merged; v1.2.3 Android pre-release; mobile-only UX merged (#84, PR #87); native mobile UX pass merged (#38, PR #89); compact browse/dialog polish merged (#93, PR #96); room watering merged (#103, PR #104); in-app camera capture merged (#51, PR #105)** (last updated 2026-11-29)
+Status: **M1 go — v1.2.3 pre-release published; opt-in cloud pilot merged; preparing v1.4.0 Android cloud pre-release** (last updated 2026-12-01)
 
 This is the canonical entry point for the local-run Android APK work. The shared React/Vite application lives on the protected `main` branch. The Capacitor `android/` scaffold is merged on `main` through #81/#34. Mobile work is done on short-lived topic branches and merged into `main`.
 
@@ -37,7 +37,7 @@ This is the canonical entry point for the local-run Android APK work. The shared
 
 ## Android permissions
 
-The APK requests only `CAMERA`, and only after the user taps **Take photo**, reads the in-app rationale, and confirms. The camera is used solely to add a photo to a plant card. It captures into an app-private cache file that is read into memory and deleted on success, cancel, and retake. It is optional: a plant can be created, watered, edited, imported, and exported with no photo or with camera access denied, and the gallery/file picker remains available. No `INTERNET`, `READ_EXTERNAL_STORAGE`, or `WRITE_EXTERNAL_STORAGE` permission is requested. Photos stay in local IndexedDB and are never uploaded.
+The APK requests `CAMERA` only after the user taps **Take photo**, reads the in-app rationale, and confirms. The camera is used solely to add a photo to a plant card and writes to an app-private cache file that is deleted on success, cancel, and retake. The manifest also includes `INTERNET` for the opt-in cloud pilot. The ordinary `mobile:build` has no API base and remains local-only; `mobile:cloud-build` embeds only the configured Plantjes HTTPS API origin, with API CORS restricted to the Capacitor origin `https://localhost`. No cleartext, telemetry, third-party requests, or storage permissions are used. Photos remain local and are not uploaded in this pilot.
 
 ## Current release
 
@@ -50,6 +50,10 @@ The APK requests only `CAMERA`, and only after the user taps **Take photo**, rea
 | APK | `app-debug.apk`, 8,715,142 bytes, SHA-256 `8E456D74D30788034C4F88D8D67B3701265043F9642DFCBE7D273DAE95AD6349` |
 | Device evidence | Android 17 / API 37 Pixel_10 AVD; [issue #51 screenshots and permission states](./docs/mobile-apk/screenshots/issue-51/README.md) |
 | Signing | Debug-signed engineering build; no signed store APK in this release |
+
+## Upcoming pre-release: v1.4.0
+
+The next prerelease is prepared for the opt-in Android cloud pilot. It will use `versionCode=140`, Android `versionName=1.4.0`, and a debug-signed APK. Build it with `npm run mobile:cloud-build` and `VITE_PLANTJES_API_BASE` set to the deployed Plantjes API. The APK syncs supported plant fields; photos remain local. Manual device testing is still pending; see [`docs/cloud-pilot-manual-test.md`](./docs/cloud-pilot-manual-test.md).
 
 ## Install, backup, uninstall and rollback
 
