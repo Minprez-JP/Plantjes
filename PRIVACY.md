@@ -10,13 +10,13 @@
 
 ## Optional cloud sync
 
-Cloud sync is optional and only active when the app is configured with a Plantjes API and you sign in.
+Cloud sync is optional and active only when a browser or opt-in Android build is configured with a Plantjes API and you sign in. Standard Android builds remain local-only.
 
 When cloud sync is used, Plantjes sends data needed to provide the service to Plantjes-controlled cloud endpoints over HTTPS, including:
 
 - Account identifiers: account name, internal account ID, Cognito subject/token claims required for authentication.
 - Authentication data: sign-in requests, refresh/logout requests, and issued tokens. The app uses memory plus tab-scoped session storage for the cloud session; it no longer persists tokens in `localStorage`.
-- Journal sync data: plants, locations, care events/notes fields included in sync payloads, sync metadata (IDs, revisions, timestamps, conflict data).
+- Journal sync data: supported plant fields and notes included in sync payloads, plus sync metadata (IDs, revisions, timestamps, conflict data). Locations are currently stored as plant text; separate location/care-event records and photo Blobs are not synced in this pilot. Photos remain on the device.
 - Operational metadata: request timestamps, error status, and audit events needed for security and reliability.
 
 Plantjes cloud currently does **not** require email or phone number. It does **not** intentionally collect advertising identifiers or behavioral analytics.

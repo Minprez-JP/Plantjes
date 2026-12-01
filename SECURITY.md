@@ -1,10 +1,11 @@
 # Security policy
 
 **Plantjes.** is a local-first application. By default it stores data on device
-and sends no telemetry. Optional cloud sync is available when configured; cloud
-mode sends account and journal data only to Plantjes-controlled endpoints over
-HTTPS. This policy describes the security model, how to report a problem, and
-the controls the project maintains.
+and sends no telemetry. Optional cloud sync is available in explicitly
+configured browser and Android builds. Cloud mode sends supported account and
+plant data only to Plantjes-controlled endpoints over HTTPS; photos remain local
+in the current pilot. This policy describes the security model, how to report a
+problem, and the controls the project maintains.
 
 The automated security testing programme, alert triage process and requirement
 traceability are documented in [SECURITY_TESTING.md](./SECURITY_TESTING.md).
@@ -78,7 +79,7 @@ Out of scope:
 | Category | Status | Controls |
 | --- | --- | --- |
 | A01 Broken Access Control | Mitigated / limited | Single-user app with no authorization surface. All data access goes through the origin-scoped IndexedDB database; there are no cross-origin reads, no server endpoints, and no user roles to bypass. React escapes rendered values by default, and the code contains no `dangerouslySetInnerHTML`. |
-| A02 Security Misconfiguration | Mitigated | Production builds inject a strict same-origin Content Security Policy (`default-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `upgrade-insecure-requests`). Source maps are disabled. `index.html` sets `referrer=no-referrer` and loads only same-origin assets. No debug tooling or default credentials ship in the bundle. |
+| A02 Security Misconfiguration | Mitigated | Production builds inject a same-origin Content Security Policy by default (`default-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `upgrade-insecure-requests`). Explicit browser and `mobile-cloud` builds add only the configured Plantjes API origin to `connect-src`; ordinary mobile builds remain same-origin. Source maps are disabled. `index.html` sets `referrer=no-referrer` and loads only same-origin assets. No debug tooling or default credentials ship in the bundle. |
 | A03 Software Supply Chain Failures | Mitigated | Small direct dependency set (`react`, `react-dom`, `dexie`, `lucide-react`). `package-lock.json` is committed and CI installs with `npm ci` and verifies the installed tree matches it. CI runs `npm audit --audit-level=high`, pinned CycloneDX SBOM and licence-policy generation, the Vitest suite, and a production build on every push and pull request. The CI workflow uses least-privilege `contents: read` permissions. |
 | A04 Cryptographic Failures | Not applicable / documented | No passwords, tokens, secrets, or cryptography implemented by the app. Transport security is the host's responsibility; serve the build over HTTPS only. Do not put sensitive data in plant fields, because IndexedDB is not encrypted at rest. |
 | A05 Injection | Mitigated | React text rendering for all user content; no HTML injection sinks, `eval`, or dynamic script construction. Form input is parsed and validated in `src/lib/plantForm.ts` before persistence. Photo uploads are restricted to an explicit raster MIME allowlist (SVG excluded). The CSP blocks inline and remote script. |
@@ -138,8 +139,9 @@ Notes:
 - Prefer the platform over a package; keep the dependency list small.
 - Commit `package-lock.json` and install with `npm ci`.
 - Review advisories with `npm audit` before merging dependency changes.
-- Avoid adding runtime CDNs, remote fonts, or hosted scripts. Anything loaded at
-  runtime must be same-origin or it breaks the CSP and the privacy guarantee.
+- Avoid runtime CDNs, remote fonts, and hosted scripts. The production CSP is
+  same-origin by default; an explicitly configured browser or `mobile-cloud`
+  build may add only its Plantjes API origin to `connect-src`.
 - CI generates commit-named CycloneDX SBOMs, a production licence inventory and
   generated third-party notices; see `SECURITY_TESTING.md` for the policy and
   artifact names.

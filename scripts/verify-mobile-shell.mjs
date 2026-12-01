@@ -23,8 +23,8 @@ const checks = [
     ok: /android:windowSoftInputMode="adjustResize"/.test(manifest),
   },
   {
-    name: 'no INTERNET permission',
-    ok: !/android\.permission\.INTERNET/.test(manifest),
+    name: 'Android INTERNET permission available for opt-in Plantjes sync',
+    ok: /android\.permission\.INTERNET/.test(manifest),
   },
   {
     name: 'mobile stylesheet is imported after the shared stylesheet',

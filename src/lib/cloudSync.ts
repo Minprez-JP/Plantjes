@@ -9,8 +9,6 @@ const SYNC_FIELDS = [
   'pruningTime', 'expectedHeightCm', 'heightAfterPruningCm', 'pruningNotes',
 ] as const
 
-type SyncItem = CloudSyncSnapshot['items'][string]
-
 interface RemoteChange {
   entityType?: unknown
   syncId?: unknown
@@ -98,7 +96,6 @@ async function ensureOutbox(accountId: string): Promise<CloudOutboxChange[]> {
   const plants = await plantDatabase.plants.toArray()
   const currentSyncIds = new Set<string>()
   const assignments: Array<{ id: number, cloudSyncId: string }> = []
-  const nextItems: Record<string, SyncItem> = {}
   const changes: CloudOutboxChange[] = []
 
   for (const plant of plants) {
@@ -109,7 +106,6 @@ async function ensureOutbox(accountId: string): Promise<CloudOutboxChange[]> {
 
     const fields = pickFields(plant)
     const previous = snapshot?.items[syncId]
-    const revisions: Record<string, number> = {}
     const changedFields: Record<string, unknown> = {}
     const changedRevisions: Record<string, number> = {}
 
@@ -118,16 +114,11 @@ async function ensureOutbox(accountId: string): Promise<CloudOutboxChange[]> {
       if (value === undefined) continue
       const currentRevision = previous?.revisions[field] ?? 0
       if (!previous || !sameValue(previous.fields[field], value)) {
-        const revision = currentRevision + 1
         changedFields[field] = value
-        changedRevisions[field] = revision
-        revisions[field] = revision
-      } else {
-        revisions[field] = currentRevision
+        changedRevisions[field] = currentRevision + 1
       }
     }
 
-    nextItems[syncId] = { fields, revisions, deletedAt: null }
     if (Object.keys(changedRevisions).length) {
       changes.push(buildChange(accountId, syncId, 'upsert', changedFields, changedRevisions))
     }
@@ -137,11 +128,6 @@ async function ensureOutbox(accountId: string): Promise<CloudOutboxChange[]> {
     if (currentSyncIds.has(syncId) || item.deletedAt !== null) continue
     const revision = (item.revisions.deletedAt ?? maxRevision(item.revisions)) + 1
     changes.push(buildChange(accountId, syncId, 'delete', {}, { deletedAt: revision }))
-    nextItems[syncId] = {
-      ...item,
-      deletedAt: Date.now(),
-      revisions: { ...item.revisions, deletedAt: revision },
-    }
   }
 
   const batch = changes.slice(0, 500)
@@ -152,18 +138,15 @@ async function ensureOutbox(accountId: string): Promise<CloudOutboxChange[]> {
   for (const assignment of assignments) {
     await plantDatabase.plants.update(assignment.id, { cloudSyncId: assignment.cloudSyncId })
   }
-  const mergedItems = { ...(snapshot?.items ?? {}) }
-  for (const change of batch) {
-    const syncId = change.payload.syncId as string
-    mergedItems[syncId] = nextItems[syncId]
+  if (!snapshot) {
+    await plantDatabase.syncState.put({
+      key: snapshotKey(accountId),
+      accountId,
+      cursor: '',
+      updatedAt: Date.now(),
+      items: {},
+    })
   }
-  await plantDatabase.syncState.put({
-    key: snapshotKey(accountId),
-    accountId,
-    cursor: snapshot?.cursor ?? '',
-    updatedAt: Date.now(),
-    items: mergedItems,
-  })
 
   return plantDatabase.outbox.where('accountId').equals(accountId).toArray()
 }
@@ -225,7 +208,9 @@ async function pullRemote(session: CloudSession, snapshot: CloudSyncSnapshot): P
       const update: Record<string, unknown> = {}
       for (const [field, value] of Object.entries(body)) {
         const remoteRevision = revisions[field]
-        if (typeof remoteRevision !== 'number' || remoteRevision <= (current.revisions[field] ?? 0)) continue
+        const localRevision = current.revisions[field] ?? 0
+        if (typeof remoteRevision !== 'number' || remoteRevision < localRevision) continue
+        if (remoteRevision === localRevision && sameValue(current.fields[field], value)) continue
         if (!(SYNC_FIELDS as readonly string[]).includes(field)) continue
         update[field] = value
         current.fields[field] = value
@@ -245,33 +230,93 @@ async function pullRemote(session: CloudSession, snapshot: CloudSyncSnapshot): P
   await plantDatabase.syncState.put({ ...snapshot, cursor, updatedAt: Date.now(), items })
 }
 
+async function saveAcceptedChanges(accountId: string, changes: CloudOutboxChange[]): Promise<void> {
+  const snapshot = await loadSnapshot(accountId)
+  if (!snapshot) return
+  const items = { ...snapshot.items }
+
+  for (const change of changes) {
+    const payload = change.payload
+    const syncId = typeof payload.syncId === 'string' ? payload.syncId : null
+    if (!syncId) continue
+    const current = items[syncId] ?? { fields: {}, revisions: {}, deletedAt: null }
+    if (payload.op === 'delete') {
+      const revisions = asObject(payload.fieldRevisions)
+      items[syncId] = {
+        ...current,
+        deletedAt: Date.now(),
+        revisions: {
+          ...current.revisions,
+          deletedAt: typeof revisions.deletedAt === 'number' ? revisions.deletedAt : maxRevision(current.revisions) + 1,
+        },
+      }
+      continue
+    }
+
+    const fields = asObject(payload.fields)
+    const revisions = asObject(payload.fieldRevisions)
+    const nextFields = { ...current.fields }
+    const nextRevisions = { ...current.revisions }
+    for (const [field, value] of Object.entries(fields)) {
+      nextFields[field] = value
+      if (typeof revisions[field] === 'number') nextRevisions[field] = revisions[field] as number
+    }
+    items[syncId] = { fields: nextFields, revisions: nextRevisions, deletedAt: null }
+  }
+
+  await plantDatabase.syncState.put({ ...snapshot, items, updatedAt: Date.now() })
+}
+
 export async function syncCloud(session: CloudSession): Promise<SyncResult> {
   const accountId = accountKey(session)
-  const queued = await ensureOutbox(accountId)
+  let queued = await ensureOutbox(accountId)
   let rejected = 0
   let conflicts = 0
-  let pushCursor = (await loadSnapshot(accountId))?.cursor ?? ''
 
-  if (queued.length) {
+  while (queued.length) {
+    // Keep requests comfortably below the API's 1 MB body limit, including
+    // large-but-valid journal notes.
+    const batch = queued.slice(0, 100)
     const response = await apiRequest<{
       accepted?: unknown[]
       rejected?: unknown[]
       conflicts?: unknown[]
-      cursor?: string
     }>('/v1/sync/changes', {
       method: 'POST',
       token: session.tokens.idToken,
-      body: { changes: queued.map((item) => ({ ...item.payload, changeId: item.changeId })) },
+      body: { changes: batch.map((item) => ({ ...item.payload, changeId: item.changeId })) },
     })
-    rejected = response.rejected?.length ?? 0
-    conflicts = response.conflicts?.length ?? 0
-    pushCursor = response.cursor ?? pushCursor
-    await plantDatabase.outbox.bulkDelete(queued.flatMap((item) => item.id === undefined ? [] : [item.id]))
 
-    const snapshot = await loadSnapshot(accountId)
-    if (snapshot && pushCursor) await plantDatabase.syncState.put({ ...snapshot, cursor: pushCursor, updatedAt: Date.now() })
+    const batchRejected = response.rejected ?? []
+    rejected += batchRejected.length
+    conflicts += response.conflicts?.length ?? 0
+    const acceptedIds = new Set(response.accepted?.flatMap((entry) => {
+      const changeId = asObject(entry).changeId
+      return typeof changeId === 'string' ? [changeId] : []
+    }) ?? [])
+    const rejectedIds = new Set(batchRejected.flatMap((entry) => {
+      const changeId = asObject(entry).changeId
+      return typeof changeId === 'string' ? [changeId] : []
+    }))
+    const completedIds = new Set([...acceptedIds, ...rejectedIds])
+    const completedRows = batch.filter((item) => completedIds.has(item.changeId))
+    if (completedRows.length !== batch.length) {
+      throw new Error('The cloud service did not acknowledge every submitted change. The outbox was retained for retry.')
+    }
+
+    await plantDatabase.outbox.bulkDelete(completedRows.flatMap((item) => item.id === undefined ? [] : [item.id]))
+    await saveAcceptedChanges(accountId, batch.filter((item) => acceptedIds.has(item.changeId)))
+
+    // Do not pull while a rejected local change remains unresolved; remote data
+    // could otherwise overwrite a local edit that the server did not accept.
+    if (batchRejected.length) return { syncedAt: Date.now(), conflicts, rejected }
+
+    queued = await plantDatabase.outbox.where('accountId').equals(accountId).toArray()
+    if (!queued.length) queued = await ensureOutbox(accountId)
   }
 
+  // The pull cursor is advanced only by GET /v1/sync. A push cursor represents
+  // the server's newest revision and would skip changes from other devices.
   const snapshot = await loadSnapshot(accountId)
   if (snapshot) await pullRemote(session, snapshot)
   return { syncedAt: Date.now(), conflicts, rejected }

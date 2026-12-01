@@ -174,31 +174,36 @@ section.
 ## Mobile (Capacitor Android)
 
 - Android is a packaging target for the same bundle, not a separate product:
-  no remote `server.url`, no native rewrite of React or Dexie, no cloud sync
-  or telemetry. Desktop and Android builds come from the same commit.
+  no remote `server.url` and no native rewrite of React or Dexie. Desktop and
+  Android builds come from the same commit. Cloud sync is opt-in in the
+  `mobile-cloud` build mode and may contact only the configured Plantjes API.
 - Keep the WebView shell checks passing: `viewport-fit=cover`,
   `interactive-widget=resizes-content`, `windowSoftInputMode="adjustResize"`,
-  no `INTERNET` permission, and the CSS import order in `src/main.tsx`.
+  the INTERNET permission only for API networking, and the CSS import order
+  in `src/main.tsx`.
 - Preserve offline behavior and on-device persistence: IndexedDB/Dexie,
   object-URL photo previews and `.plantjes` export/import must work after a
   force-stop and restart. Test lifecycle events, back navigation and file
   inputs on a device, not only in the browser.
 - Keep permissions minimal; cleartext and third-party requests stay denied.
-  Signing keystores and passwords stay outside the repository. Keep
+  The only permitted native network target is the configured HTTPS Plantjes
+  API. Signing keystores and passwords stay outside the repository. Keep
   `versionName` aligned with `package.json` and increment `versionCode` for
   every release.
 - Platform-specific behavior belongs in `android/`, `capacitor.config.ts` and
-  `src/mobile.css`. Shared security and no-egress guarantees are never relaxed
-  for packaging convenience. Record any accepted risk in the risk log with an
-  owner and review date.
+  `src/mobile.css`. The default `mobile` build remains local-only; the
+  `mobile-cloud` build adds only the configured API origin to CSP. Record any
+  accepted risk in the risk log with an owner and review date.
 
 ## Security-first defaults
 
 - No third-party runtime requests. Fonts, images and icons are self-hosted;
   never add Google Fonts, Unsplash URLs, CDNs, analytics or remote config.
-- The production CSP in `vite.config.ts` stays same-origin, with `img-src`
-  limited to `data:` and `blob:`. Keep sourcemaps off, `referrer=no-referrer`,
-  and inject the CSP in builds only so Vite HMR still works.
+- The production CSP in `vite.config.ts` stays same-origin by default, with
+  `img-src` limited to `data:` and `blob:`. Explicit cloud builds may add only
+  the configured Plantjes API origin to `connect-src`; never allow wildcards or
+  third-party origins. Keep sourcemaps off, `referrer=no-referrer`, and inject
+  the CSP in builds only so Vite HMR still works.
 - Never log plant data or photos; `ErrorBoundary` reports only the error and
   component stack. Validate files, backups and blobs before use, and keep
   writes transactional where a partial update would corrupt data.

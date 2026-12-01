@@ -278,12 +278,17 @@ async function connectToPage(debugPort) {
 
 async function stopBrowser() {
   if (!browser || browser.exitCode !== null) return
+  const stopped = new Promise((resolve) => browser.once('exit', resolve))
   if (process.platform === 'win32') {
     spawnSync('taskkill', ['/PID', String(browser.pid), '/T', '/F'], { stdio: 'ignore' })
   } else {
     process.kill(-browser.pid, 'SIGTERM')
   }
-  await sleep(200)
+  const exited = await Promise.race([
+    stopped.then(() => true),
+    new Promise((resolve) => setTimeout(() => resolve(false), 5000)),
+  ])
+  if (!exited) throw new Error('Chrome did not exit after the browser egress test.')
 }
 
 async function waitForDownload() {
@@ -392,7 +397,7 @@ afterAll(async () => {
   if (previewServer) {
     await new Promise((resolveClose) => previewServer.httpServer.close(resolveClose))
   }
-  if (tempRoot) rmSync(tempRoot, { recursive: true, force: true })
+  if (tempRoot) rmSync(tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 }, 30_000)
 
 describe('browser no-egress regression', () => {

@@ -207,22 +207,26 @@ unhandled rejection or a blank page:
 
 ### Self-hosted assets
 
-The app makes no third-party runtime requests. Fonts are latin subsets in
+The app makes no third-party runtime requests. Optional cloud builds call only
+the explicitly configured Plantjes API. The default Android build remains
+local-only; `mobile-cloud` opts into the API. Fonts are latin subsets in
 `public/fonts` declared with `@font-face` in `src/styles.css`; decorative photos
 are in `public/images`. Their licences are committed alongside them
 (`public/fonts/OFL-*.txt`), and the full asset inventory is in
 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md). Do not reintroduce Google
-Fonts, Unsplash URLs, or any other remote asset: it would break the CSP and the
-privacy guarantee.
+Fonts, Unsplash URLs, or other remote assets.
 
 ### Content Security Policy
 
-`vite.config.ts` defines `securityMeta()`, a `apply: 'build'` plugin that injects
-a same-origin CSP meta tag into the production `index.html`. Because it only runs
-for builds, Vite's dev server and HMR are unaffected.
+`vite.config.ts` defines `securityMeta()`, an `apply: 'build'` plugin that injects
+a CSP meta tag into production `index.html`. It runs only for builds, so Vite's
+dev server and HMR are unaffected. `connect-src` is `'self'` by default; an
+explicit browser or `mobile-cloud` build adds only the configured Plantjes API
+origin. The ordinary `mobile` build forces the API base empty and retains
+same-origin `connect-src`.
 
-- `default-src`, `script-src`, `style-src`, `font-src`, `connect-src`, `base-uri`,
-  and `form-action` are limited to `'self'`.
+- `default-src`, `script-src`, `style-src`, `font-src`, `base-uri`, and
+  `form-action` are limited to `'self'`.
 - `img-src` additionally allows `data:` and `blob:` for local photo rendering.
 - `object-src 'none'` and `upgrade-insecure-requests` are set.
 - `frame-ancestors` is deliberately absent: browsers ignore it in a meta tag, so

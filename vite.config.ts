@@ -20,8 +20,11 @@ function securityMeta(apiBase: string): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const apiBase = env.VITE_PLANTJES_API_BASE ?? ''
+  const mobileBuild = mode === 'mobile' || mode === 'mobile-cloud'
+  const mobileCloudBuild = mode === 'mobile-cloud'
+  const apiBase = mobileBuild && !mobileCloudBuild ? '' : env.VITE_PLANTJES_API_BASE ?? ''
   return {
+    define: mobileBuild && !mobileCloudBuild ? { 'import.meta.env.VITE_PLANTJES_API_BASE': JSON.stringify('') } : undefined,
     plugins: [react(), securityMeta(apiBase)],
     build: {
       sourcemap: false,
