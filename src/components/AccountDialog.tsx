@@ -1,0 +1,139 @@
+import { useState } from 'react'
+import { Download, LogIn, LogOut, Upload, UserRound, X } from 'lucide-react'
+import { useDialogFocus } from '../hooks/useDialogFocus'
+import type { CloudSession } from '../lib/cloudAuth'
+
+interface AccountDialogProps {
+  onClose: () => void
+  onImport: () => void
+  onExport: () => void
+  cloudSession: CloudSession | null
+  cloudConfigured: boolean
+  cloudBusy: boolean
+  cloudError: string
+  onLogin: (accountName: string, password: string) => Promise<boolean>
+  onLogout: () => Promise<void>
+}
+
+export function AccountDialog({
+  onClose, onImport, onExport, cloudSession, cloudConfigured, cloudBusy, cloudError, onLogin, onLogout,
+}: AccountDialogProps) {
+  const dialogRef = useDialogFocus<HTMLElement>(onClose)
+  const [accountName, setAccountName] = useState('')
+  const [password, setPassword] = useState('')
+  const [localError, setLocalError] = useState('')
+
+  const signedIn = cloudSession !== null
+  const canLogin = cloudConfigured && !cloudBusy && accountName.trim().length > 0 && password.length > 0
+
+  return (
+    <div
+      className="dialog-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <section
+        className="plant-dialog backup-dialog account-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="account-dialog-title"
+        tabIndex={-1}
+        ref={dialogRef}
+      >
+        <div className="dialog-header">
+          <div>
+            <p className="eyebrow">ACCOUNT</p>
+            <h2 id="account-dialog-title">Account</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} aria-label="Close dialog">
+            <X size={19} />
+          </button>
+        </div>
+
+        <p className="dialog-intro">
+          Plantjes is local-first. You can optionally log in to sync your journal across devices.
+        </p>
+
+        <div className="account-dialog-card">
+          <span className="account-dialog-icon"><UserRound size={24} aria-hidden="true" /></span>
+          <div className="account-dialog-copy">
+            <h3>{signedIn ? 'Signed in' : 'Cloud sync'}</h3>
+            <p>
+              {signedIn
+                ? `Signed in as ${cloudSession.account.accountName}.`
+                : 'Sign in with your Plantjes account to access cloud sync.'}
+            </p>
+          </div>
+
+          {signedIn ? (
+            <button
+              type="button"
+              className="button button-outline account-dialog-login"
+              disabled={cloudBusy}
+              onClick={() => { void onLogout() }}
+            >
+              <LogOut size={16} /> {cloudBusy ? 'Signing out…' : 'Log out'}
+            </button>
+          ) : (
+            <form
+              className="account-login-form"
+              onSubmit={(event) => {
+                event.preventDefault()
+                setLocalError('')
+                if (!cloudConfigured) {
+                  setLocalError('Cloud login is not configured in this build.')
+                  return
+                }
+                void onLogin(accountName, password).then((ok) => {
+                  if (ok) { setPassword(''); setLocalError('') }
+                })
+              }}
+            >
+              <label className="field">
+                <span>Account name</span>
+                <input
+                  type="text"
+                  autoComplete="username"
+                  value={accountName}
+                  onChange={(e) => setAccountName(e.target.value)}
+                  disabled={cloudBusy}
+                />
+              </label>
+              <label className="field">
+                <span>Password</span>
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={cloudBusy}
+                />
+              </label>
+              {(localError || cloudError) && <p className="field-hint account-dialog-error" role="alert">{localError || cloudError}</p>}
+              {!cloudConfigured && <p className="field-hint account-dialog-hint">Cloud login is not configured in this build.</p>}
+              <button type="submit" className="button button-primary account-dialog-login" disabled={!canLogin}>
+                <LogIn size={16} /> {cloudBusy ? 'Signing in…' : 'Log in'}
+              </button>
+            </form>
+          )}
+        </div>
+
+        <div className="account-dialog-backup">
+          <p className="eyebrow">LOCAL BACKUP</p>
+          <p className="dialog-intro">
+            Export a <strong>.plantjes</strong> file to keep a backup, or import one to restore a journal.
+          </p>
+          <div className="account-dialog-actions">
+            <button type="button" className="button button-outline" onClick={onImport}>
+              <Upload size={16} /> Import backup
+            </button>
+            <button type="button" className="button button-outline" onClick={onExport}>
+              <Download size={16} /> Export backup
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  )
+}

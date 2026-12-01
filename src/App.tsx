@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Sun } from 'lucide-react'
+import { AccountDialog } from './components/AccountDialog'
 import { CareDialog } from './components/CareDialog'
 import { CareSidebar } from './components/CareSidebar'
 import { CollectionSection } from './components/CollectionSection'
@@ -11,6 +12,7 @@ import { OverviewStrip } from './components/OverviewStrip'
 import { PlantDialog } from './components/PlantDialog'
 import { SiteFooter } from './components/SiteFooter'
 import { TopBar } from './components/TopBar'
+import { useCloudAuth } from './hooks/useCloudAuth'
 import { usePlantJournal } from './hooks/usePlantJournal'
 import { listBackupLocations } from './lib/backup'
 import { formatToday } from './lib/dates'
@@ -61,14 +63,41 @@ function App() {
     fertilizePlant,
     removePlant,
   } = usePlantJournal()
+  const cloud = useCloudAuth()
+  const [accountOpen, setAccountOpen] = useState(false)
 
   const backupLocationCount = useMemo(
     () => listBackupLocations(rows.map(({ plant }) => plant), locations).length,
     [locations, rows],
   )
 
+  const openAccount = () => setAccountOpen(true)
+  const closeAccount = () => setAccountOpen(false)
+  const openAccountImport = () => {
+    closeAccount()
+    openImport()
+  }
+  const openAccountExport = () => {
+    closeAccount()
+    openExport()
+  }
+
   const dialogs = (
     <>
+      {accountOpen && (
+        <AccountDialog
+          onClose={closeAccount}
+          onImport={openAccountImport}
+          onExport={openAccountExport}
+          cloudSession={cloud.session}
+          cloudConfigured={cloud.configured}
+          cloudBusy={cloud.busy}
+          cloudError={cloud.error}
+          onLogin={cloud.login}
+          onLogout={cloud.logout}
+        />
+      )}
+
       {formOpen && (
         <PlantDialog
           key={editingPlant?.id ?? 'new-plant'}
@@ -142,6 +171,12 @@ function App() {
         onDeletePlant={removePlant}
         onImport={openImport}
         onExport={openExport}
+        cloudSession={cloud.session}
+        cloudConfigured={cloud.configured}
+        cloudBusy={cloud.busy}
+        cloudError={cloud.error}
+        onCloudLogin={cloud.login}
+        onCloudLogout={cloud.logout}
       >
         {dialogs}
       </MobileShell>
@@ -150,7 +185,7 @@ function App() {
 
   return (
     <div className="app-shell">
-      <TopBar onAddPlant={openNewPlant} onExport={openExport} onImport={openImport} />
+      <TopBar onAddPlant={openNewPlant} onOpenAccount={openAccount} cloudSignedIn={cloud.session !== null} />
 
       <main id="top" className="dashboard">
         <section className="welcome-row">

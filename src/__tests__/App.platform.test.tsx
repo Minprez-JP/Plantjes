@@ -253,14 +253,18 @@ describe('App platform shell', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('exposes import and export on the account screen', () => {
+  it('exposes account login and backup actions on the account screen', () => {
     vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
     render(<App />)
 
     const nav = screen.getByRole('navigation', { name: /main navigation/i })
     fireEvent.click(within(nav).getByRole('button', { name: /account/i }))
 
-    expect(screen.getByText(/does not use an online account/i)).toBeTruthy()
+    expect(screen.getByText(/optionally log in when cloud sync is available/i)).toBeTruthy()
+    const loginButton = screen.getByRole('button', { name: /^log in$/i })
+    expect(loginButton.hasAttribute('disabled')).toBe(true)
+    expect(screen.getByText(/cloud login is not configured in this build/i)).toBeTruthy()
+
     fireEvent.click(screen.getByRole('button', { name: /import backup/i }))
     fireEvent.click(screen.getByRole('button', { name: /export backup/i }))
 

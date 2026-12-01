@@ -1,10 +1,8 @@
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
-import { CONTENT_SECURITY_POLICY } from './src/lib/contentSecurityPolicy.ts'
+import { buildContentSecurityPolicy } from './src/lib/contentSecurityPolicy.ts'
 
-export { CONTENT_SECURITY_POLICY } from './src/lib/contentSecurityPolicy.ts'
-
-function securityMeta(): Plugin {
+function securityMeta(apiBase: string): Plugin {
   return {
     name: 'plantjes-security-meta',
     apply: 'build',
@@ -12,7 +10,7 @@ function securityMeta(): Plugin {
       return [
         {
           tag: 'meta',
-          attrs: { 'http-equiv': 'Content-Security-Policy', content: CONTENT_SECURITY_POLICY },
+          attrs: { 'http-equiv': 'Content-Security-Policy', content: buildContentSecurityPolicy(apiBase) },
           injectTo: 'head-prepend',
         },
       ]
@@ -20,9 +18,13 @@ function securityMeta(): Plugin {
   }
 }
 
-export default defineConfig({
-  plugins: [react(), securityMeta()],
-  build: {
-    sourcemap: false,
-  },
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '')
+  const apiBase = env.VITE_PLANTJES_API_BASE ?? ''
+  return {
+    plugins: [react(), securityMeta(apiBase)],
+    build: {
+      sourcemap: false,
+    },
+  }
 })
