@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Download, LogIn, LogOut, Upload, UserRound, X } from 'lucide-react'
 import { useDialogFocus } from '../hooks/useDialogFocus'
+import type { CloudSyncStatus } from '../hooks/useCloudSync'
 import type { CloudSession } from '../lib/cloudAuth'
 
 interface AccountDialogProps {
@@ -11,12 +12,13 @@ interface AccountDialogProps {
   cloudConfigured: boolean
   cloudBusy: boolean
   cloudError: string
+  cloudSync: CloudSyncStatus
   onLogin: (accountName: string, password: string) => Promise<boolean>
   onLogout: () => Promise<void>
 }
 
 export function AccountDialog({
-  onClose, onImport, onExport, cloudSession, cloudConfigured, cloudBusy, cloudError, onLogin, onLogout,
+  onClose, onImport, onExport, cloudSession, cloudConfigured, cloudBusy, cloudError, cloudSync, onLogin, onLogout,
 }: AccountDialogProps) {
   const dialogRef = useDialogFocus<HTMLElement>(onClose)
   const [accountName, setAccountName] = useState('')
@@ -52,7 +54,7 @@ export function AccountDialog({
         </div>
 
         <p className="dialog-intro">
-          Plantjes is local-first. You can optionally log in to sync your journal across devices.
+          Plantjes is local-first. You can optionally log in to sync your journal across devices. Cloud sync sends account and journal data to Plantjes cloud endpoints; local mode keeps data on this device.
         </p>
 
         <div className="account-dialog-card">
@@ -67,14 +69,27 @@ export function AccountDialog({
           </div>
 
           {signedIn ? (
-            <button
-              type="button"
-              className="button button-outline account-dialog-login"
-              disabled={cloudBusy}
-              onClick={() => { void onLogout() }}
-            >
-              <LogOut size={16} /> {cloudBusy ? 'Signing out…' : 'Log out'}
-            </button>
+            <div className="account-dialog-login">
+              <p className="field-hint account-dialog-hint" aria-live="polite">
+                {cloudSync.syncing
+                  ? 'Syncing with the cloud…'
+                  : cloudSync.lastSyncedAt
+                    ? `Last synced ${new Date(cloudSync.lastSyncedAt).toLocaleTimeString()}.`
+                    : 'Cloud sync is starting.'}
+              </p>
+              {cloudSync.conflicts > 0 && (
+                <p className="field-hint account-dialog-hint">{cloudSync.conflicts} sync conflict(s) recorded.</p>
+              )}
+              {cloudSync.error && <p className="field-hint account-dialog-error" role="alert">{cloudSync.error}</p>}
+              <button
+                type="button"
+                className="button button-outline"
+                disabled={cloudBusy}
+                onClick={() => { void onLogout() }}
+              >
+                <LogOut size={16} /> {cloudBusy ? 'Signing out…' : 'Log out'}
+              </button>
+            </div>
           ) : (
             <form
               className="account-login-form"

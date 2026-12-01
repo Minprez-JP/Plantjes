@@ -15,11 +15,11 @@
 - **Care details that matter** — Track pruning, soil composition, winter hardiness, and edible plant info when you need it.
 - **Fast find and filter** — Search by plant, species, or location and filter by indoor/outdoor, location, or care needs.
 - **Backup and restore** — Export your full journal as a `.plantjes` file and import it on the same or another device.
-- **Works on web and Android** — Use the desktop web app or install the local-run Android APK. The Android app uses the same local-first data model.
+- **Works on web and Android** — Use the desktop web app or install the Android APK. The app is local-first by default; optional cloud sync can be enabled when configured.
 
 ## Android app
 
-Plantjes includes a Capacitor-based Android app in [`android/`](./android/). Android builds are produced from `main`, with debug APK pre-releases published on GitHub Releases. The mobile app is designed for local use: no account, no cloud sync, no analytics, and no `INTERNET` permission.
+Plantjes includes a Capacitor-based Android app in [`android/`](./android/). Android builds are produced from `main`, with debug APK pre-releases published on GitHub Releases. The app is local-first by default and includes optional cloud sync when configured; no analytics or third-party runtime assets are added.
 
 See [MOBILE_RELEASE.md](./MOBILE_RELEASE.md) for release status, build steps, verification evidence, and the mobile task register.
 
@@ -48,11 +48,13 @@ To preview a production build locally, run `npm run preview` after building.
 
 ## Data and privacy
 
-Plant records, locations, notes, and uploaded photos are stored locally in IndexedDB (Dexie). There is no account, app server, cloud sync, or telemetry. Clearing browser/site data removes the local journal unless you exported a backup first.
+Plantjes is local-first. By default, plant records, locations, notes, and uploaded photos are stored locally in IndexedDB (Dexie) and no telemetry is sent.
+
+Optional cloud sync is available when configured. If you sign in, account and journal data needed for sync are sent to Plantjes cloud endpoints over HTTPS. Local mode remains available and continues to work offline.
 
 `.plantjes` backups are unencrypted JSON files with embedded photo data. Store them somewhere you trust.
 
-For production web hosting, serve the app over HTTPS and apply the response headers documented in [SECURITY.md](./SECURITY.md).
+See [PRIVACY.md](./PRIVACY.md) for the privacy statement and [SECURITY.md](./SECURITY.md) for security controls.
 
 ## Security
 

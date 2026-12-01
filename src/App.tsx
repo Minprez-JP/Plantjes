@@ -13,6 +13,7 @@ import { PlantDialog } from './components/PlantDialog'
 import { SiteFooter } from './components/SiteFooter'
 import { TopBar } from './components/TopBar'
 import { useCloudAuth } from './hooks/useCloudAuth'
+import { useCloudSync } from './hooks/useCloudSync'
 import { usePlantJournal } from './hooks/usePlantJournal'
 import { listBackupLocations } from './lib/backup'
 import { formatToday } from './lib/dates'
@@ -64,6 +65,7 @@ function App() {
     removePlant,
   } = usePlantJournal()
   const cloud = useCloudAuth()
+  const cloudSync = useCloudSync(cloud.session, rows)
   const [accountOpen, setAccountOpen] = useState(false)
 
   const backupLocationCount = useMemo(
@@ -93,6 +95,7 @@ function App() {
           cloudConfigured={cloud.configured}
           cloudBusy={cloud.busy}
           cloudError={cloud.error}
+          cloudSync={cloudSync}
           onLogin={cloud.login}
           onLogout={cloud.logout}
         />
@@ -175,6 +178,7 @@ function App() {
         cloudConfigured={cloud.configured}
         cloudBusy={cloud.busy}
         cloudError={cloud.error}
+        cloudSync={cloudSync}
         onCloudLogin={cloud.login}
         onCloudLogout={cloud.logout}
       >

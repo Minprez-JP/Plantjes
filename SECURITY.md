@@ -1,8 +1,10 @@
 # Security policy
 
-**Plantjes.** is a client-only, local-first application. It has no server,
-no accounts, and no telemetry. This policy describes the security model, how to
-report a problem, and the controls the project maintains.
+**Plantjes.** is a local-first application. By default it stores data on device
+and sends no telemetry. Optional cloud sync is available when configured; cloud
+mode sends account and journal data only to Plantjes-controlled endpoints over
+HTTPS. This policy describes the security model, how to report a problem, and
+the controls the project maintains.
 
 The automated security testing programme, alert triage process and requirement
 traceability are documented in [SECURITY_TESTING.md](./SECURITY_TESTING.md).
@@ -44,11 +46,12 @@ In scope:
 - Leakage of browsing context, device information, or journal contents to third
   parties.
 - Integrity failures in the build or dependency graph.
+- Cloud auth/sync abuse: token theft, brute-force attempts, malformed sync payloads, and accidental sensitive-data logging.
 
 Out of scope:
 
 - An attacker with physical access to the unlocked device or an already
-  compromised browser profile. IndexedDB is origin-scoped, not encrypted at
+  compromised browser profile. Local IndexedDB data is origin-scoped, not encrypted at
   rest; full-disk encryption and device locking are the user's responsibility.
 - Malicious browser extensions or a compromised operating system.
 - Hosting misconfiguration. The project ships no deploy configuration; see
@@ -57,18 +60,18 @@ Out of scope:
 
 ## Data handling
 
-- Plant records and uploaded photos live only in the browser's IndexedDB
+- Local mode: plant records and uploaded photos live only in the browser's IndexedDB
   database (Dexie, database `tend-plant-journal`, a pre-release identifier kept
-  so existing journals keep loading). Nothing is transmitted to an application
-  server.
+  so existing journals keep loading).
+- Cloud mode (optional): when signed in and configured, account and journal data needed for sync
+  are sent only to Plantjes cloud endpoints over HTTPS. No third-party runtime assets or analytics are added.
 - The app makes no third-party runtime requests. Fonts, decorative photography,
   and icons are bundled and served from the same origin.
-- Clearing site data removes the journal unless it was exported first. A
+- Clearing site data removes the local journal unless it was exported first. A
   `.plantjes` backup is unencrypted JSON with embedded photos, so anyone with the
-  file can read the journal. There is no sync, by design.
-- The app stores no credentials, tokens, or analytics identifiers. Plant care
-  notes are limited to the same local journal model as watering and feeding
-  metadata; there is no separate server-side data model or telemetry stream.
+  file can read the journal.
+- Cloud auth tokens are currently stored in browser local storage for the MVP session flow;
+  this is a known hardening gap and should move to a more secure storage model.
 
 ## Security controls: OWASP Top 10:2025
 
