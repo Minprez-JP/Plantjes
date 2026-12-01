@@ -16,6 +16,7 @@ export interface CloudAuthState {
   busy: boolean
   error: string
   issue: CloudAuthIssue
+  ensureSession: () => Promise<CloudSession | null>
   login: (accountName: string, password: string) => Promise<boolean>
   logout: () => Promise<void>
   clearError: () => void
@@ -28,7 +29,7 @@ function friendlyError(err: unknown): string {
   return err instanceof Error ? err.message : 'Cloud sign-in failed.'
 }
 
-export function useCloudAuth(): CloudAuthState {
+export function useCloudAuth(enabled = true): CloudAuthState {
   const [session, setSession] = useState<CloudSession | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -36,6 +37,12 @@ export function useCloudAuth(): CloudAuthState {
 
   useEffect(() => {
     let active = true
+    if (!enabled) {
+      setSession(null)
+      setError('Cloud sign-in is available in the web app, not in the Android app.')
+      return () => { active = false }
+    }
+
     void getValidCloudSession().then((result) => {
       if (!active) return
       setSession(result.session)
@@ -44,14 +51,28 @@ export function useCloudAuth(): CloudAuthState {
       if (result.issue === 'offline') setError('Cloud sign-in could not be refreshed while offline. Local mode is still available.')
     })
     return () => { active = false }
-  }, [])
+  }, [enabled])
 
   const clearError = useCallback(() => {
     setError('')
     setIssue(null)
   }, [])
 
+  const ensureSession = useCallback(async () => {
+    if (!enabled) return null
+    const result = await getValidCloudSession()
+    setSession(result.session)
+    setIssue(result.issue)
+    if (result.issue === 'revoked') setError('Your cloud session was revoked. Please sign in again.')
+    if (result.issue === 'offline') setError('Cloud sign-in could not be refreshed while offline. Local mode is still available.')
+    return result.session
+  }, [enabled])
+
   const login = useCallback(async (accountName: string, password: string) => {
+    if (!enabled) {
+      setError('Cloud sign-in is available in the web app, not in the Android app.')
+      return false
+    }
     setBusy(true)
     setError('')
     setIssue(null)
@@ -65,7 +86,7 @@ export function useCloudAuth(): CloudAuthState {
     } finally {
       setBusy(false)
     }
-  }, [])
+  }, [enabled])
 
   const logout = useCallback(async () => {
     setBusy(true)
@@ -90,10 +111,11 @@ export function useCloudAuth(): CloudAuthState {
 
   return {
     session,
-    configured: isCloudConfigured(),
+    configured: enabled && isCloudConfigured(),
     busy,
     error,
     issue,
+    ensureSession,
     login,
     logout,
     clearError,

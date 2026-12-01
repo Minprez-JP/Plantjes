@@ -278,12 +278,32 @@ async function connectToPage(debugPort) {
 
 async function stopBrowser() {
   if (!browser || browser.exitCode !== null) return
-  if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/PID', String(browser.pid), '/T', '/F'], { stdio: 'ignore' })
-  } else {
-    process.kill(-browser.pid, 'SIGTERM')
+  const stopped = new Promise((resolve) => browser.once('exit', resolve))
+  const signalTree = (signal) => {
+    if (process.platform === 'win32') {
+      spawnSync('taskkill', ['/PID', String(browser.pid), '/T', '/F'], { stdio: 'ignore' })
+      return
+    }
+    try {
+      process.kill(-browser.pid, signal)
+    } catch (error) {
+      if (error?.code !== 'ESRCH') throw error
+    }
   }
-  await sleep(200)
+
+  signalTree('SIGTERM')
+  let exited = await Promise.race([
+    stopped.then(() => true),
+    new Promise((resolve) => setTimeout(() => resolve(false), 2000)),
+  ])
+  if (!exited) {
+    signalTree('SIGKILL')
+    exited = await Promise.race([
+      stopped.then(() => true),
+      new Promise((resolve) => setTimeout(() => resolve(false), 3000)),
+    ])
+  }
+  if (!exited) throw new Error('Chrome did not exit after the browser egress test.')
 }
 
 async function waitForDownload() {
@@ -392,7 +412,7 @@ afterAll(async () => {
   if (previewServer) {
     await new Promise((resolveClose) => previewServer.httpServer.close(resolveClose))
   }
-  if (tempRoot) rmSync(tempRoot, { recursive: true, force: true })
+  if (tempRoot) rmSync(tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 }, 30_000)
 
 describe('browser no-egress regression', () => {

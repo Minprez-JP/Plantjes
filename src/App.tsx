@@ -20,6 +20,7 @@ import { formatToday } from './lib/dates'
 import { isNativeMobilePlatform } from './lib/platform'
 
 function App() {
+  const isNativeMobile = isNativeMobilePlatform()
   const {
     rows,
     dueRows,
@@ -65,7 +66,7 @@ function App() {
     removePlant,
   } = usePlantJournal()
   const cloud = useCloudAuth()
-  const cloudSync = useCloudSync(cloud.session, rows)
+  const cloudSync = useCloudSync(cloud.session, rows, cloud.ensureSession)
   const [accountOpen, setAccountOpen] = useState(false)
 
   const backupLocationCount = useMemo(
@@ -155,7 +156,7 @@ function App() {
     </>
   )
 
-  if (isNativeMobilePlatform()) {
+  if (isNativeMobile) {
     return (
       <MobileShell
         rows={rows}

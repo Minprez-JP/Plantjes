@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CloudSession } from '../lib/cloudAuth'
 import { syncCloud } from '../lib/cloudSync'
 import type { PlantRow } from '../types'
@@ -11,18 +11,29 @@ export interface CloudSyncStatus {
   rejected: number
 }
 
+const SIGNATURE_FIELDS = [
+  'name', 'species', 'environment', 'location', 'light', 'waterEveryDays', 'lastWateredAt',
+  'fertilizerType', 'fertilizeEveryDays', 'lastFertilizedAt', 'minTemperature', 'maxTemperature',
+  'winterHardy', 'draftSensitive', 'minHumidity', 'maxHumidity', 'notes', 'createdAt',
+  'edibility', 'toxicity', 'origin', 'soilDrainage', 'soilComposition', 'soilPh',
+  'pruningTime', 'expectedHeightCm', 'heightAfterPruningCm', 'pruningNotes',
+] as const
+
+type SyncRunResult = Awaited<ReturnType<typeof syncCloud>> | null
+
 function rowSignature(rows: PlantRow[]): string {
-  return rows.map(({ plant }) => [
-    plant.id ?? '',
-    plant.cloudSyncId ?? '',
-    plant.name,
-    plant.notes,
-    plant.lastWateredAt,
-    plant.lastFertilizedAt ?? '',
-  ].join(':')).join('|')
+  return JSON.stringify(rows.map(({ plant }) => {
+    const source = plant as unknown as Record<string, unknown>
+    return [plant.id, plant.cloudSyncId, ...SIGNATURE_FIELDS.map((field) => source[field])]
+  }))
 }
 
-export function useCloudSync(session: CloudSession | null, rows: PlantRow[]): CloudSyncStatus {
+export function useCloudSync(
+  session: CloudSession | null,
+  rows: PlantRow[],
+  ensureSession: () => Promise<CloudSession | null>,
+  enabled = true,
+): CloudSyncStatus {
   const [status, setStatus] = useState<CloudSyncStatus>({
     syncing: false,
     error: '',
@@ -31,35 +42,64 @@ export function useCloudSync(session: CloudSession | null, rows: PlantRow[]): Cl
     rejected: 0,
   })
   const signature = useMemo(() => rowSignature(rows), [rows])
+  const inFlight = useRef<Promise<SyncRunResult> | null>(null)
 
   useEffect(() => {
-    if (!session) {
+    if (!enabled || !session) {
       setStatus({ syncing: false, error: '', lastSyncedAt: null, conflicts: 0, rejected: 0 })
       return
     }
 
     let active = true
     setStatus((current) => ({ ...current, syncing: true, error: '' }))
-    void syncCloud(session).then((result) => {
-      if (!active) return
-      setStatus({
-        syncing: false,
-        error: result.rejected ? `${result.rejected} change(s) were rejected by the cloud service.` : '',
-        lastSyncedAt: result.syncedAt,
-        conflicts: result.conflicts,
-        rejected: result.rejected,
-      })
-    }).catch((err: unknown) => {
-      if (!active) return
-      setStatus((current) => ({
-        ...current,
-        syncing: false,
-        error: err instanceof Error ? err.message : 'Cloud sync failed.',
-      }))
-    })
 
+    const run = async () => {
+      // Row edits can happen while a request is in flight. Serialize requests and
+      // then run once more for the latest state instead of racing cursor updates.
+      if (inFlight.current) await inFlight.current.catch(() => null)
+      if (!active) return
+
+      const request: Promise<SyncRunResult> = (async () => {
+        const currentSession = await ensureSession()
+        return currentSession ? syncCloud(currentSession) : null
+      })()
+      inFlight.current = request
+
+      try {
+        const result = await request
+        if (!active) return
+        if (!result) {
+          setStatus({
+            syncing: false,
+            error: 'Your cloud session is no longer valid. Please sign in again.',
+            lastSyncedAt: null,
+            conflicts: 0,
+            rejected: 0,
+          })
+          return
+        }
+        setStatus({
+          syncing: false,
+          error: result.rejected ? `${result.rejected} change(s) were rejected by the cloud service.` : '',
+          lastSyncedAt: result.syncedAt,
+          conflicts: result.conflicts,
+          rejected: result.rejected,
+        })
+      } catch (err) {
+        if (!active) return
+        setStatus((current) => ({
+          ...current,
+          syncing: false,
+          error: err instanceof Error ? err.message : 'Cloud sync failed.',
+        }))
+      } finally {
+        if (inFlight.current === request) inFlight.current = null
+      }
+    }
+
+    void run()
     return () => { active = false }
-  }, [session, signature])
+  }, [enabled, ensureSession, session, signature])
 
   return status
 }

@@ -5,8 +5,8 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { JSDOM } from 'jsdom'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { build, resolveConfig } from 'vite'
-import { CONTENT_SECURITY_POLICY } from '../../src/lib/contentSecurityPolicy.ts'
+import { build, loadEnv, resolveConfig } from 'vite'
+import { buildContentSecurityPolicy } from '../../src/lib/contentSecurityPolicy.ts'
 import { listBuildFiles, scanBuildDirectory } from './scan-build.mjs'
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)))
@@ -64,8 +64,86 @@ describe('production build security controls', () => {
     const meta = document.querySelector('meta[http-equiv="Content-Security-Policy"]')
 
     expect(meta).not.toBeNull()
-    expect(meta.getAttribute('content')).toBe(CONTENT_SECURITY_POLICY)
+    const apiBase = loadEnv('production', root, '').VITE_PLANTJES_API_BASE ?? ''
+    expect(meta.getAttribute('content')).toBe(buildContentSecurityPolicy(apiBase))
   })
+
+  it('keeps cloud API access out of an Android/mobile build', async () => {
+    const apiBase = process.env.VITE_PLANTJES_API_BASE
+    const mobileOutputDir = join(tempRoot, 'mobile')
+    process.env.VITE_PLANTJES_API_BASE = 'https://api.example.test'
+
+    try {
+      await build({
+        configFile,
+        logLevel: 'silent',
+        mode: 'mobile',
+        build: { outDir: mobileOutputDir, emptyOutDir: true },
+      })
+      const mobileHtml = readFileSync(join(mobileOutputDir, 'index.html'), 'utf8')
+      const mobileDocument = new JSDOM(mobileHtml).window.document
+      const mobilePolicy = mobileDocument.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')
+      const mobileScripts = listBuildFiles(mobileOutputDir)
+        .filter((file) => file.endsWith('.js'))
+        .map((file) => readFileSync(file, 'utf8'))
+        .join('\n')
+
+      expect(mobilePolicy).toContain("connect-src 'self'")
+      expect(mobilePolicy).not.toContain('api.example.test')
+      expect(mobileScripts).not.toContain('api.example.test')
+    } finally {
+      if (apiBase === undefined) delete process.env.VITE_PLANTJES_API_BASE
+      else process.env.VITE_PLANTJES_API_BASE = apiBase
+    }
+  }, 60_000)
+
+  it('allows only the configured Plantjes API in an opt-in mobile-cloud build', async () => {
+    const apiBase = process.env.VITE_PLANTJES_API_BASE
+    const mobileCloudOutputDir = join(tempRoot, 'mobile-cloud')
+    process.env.VITE_PLANTJES_API_BASE = 'https://api.example.test'
+
+    try {
+      await build({
+        configFile,
+        logLevel: 'silent',
+        mode: 'mobile-cloud',
+        build: { outDir: mobileCloudOutputDir, emptyOutDir: true },
+      })
+      const mobileHtml = readFileSync(join(mobileCloudOutputDir, 'index.html'), 'utf8')
+      const mobileDocument = new JSDOM(mobileHtml).window.document
+      const mobilePolicy = mobileDocument.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')
+
+      expect(mobilePolicy).toContain("connect-src 'self' https://api.example.test")
+      expect(mobilePolicy).not.toContain('*')
+    } finally {
+      if (apiBase === undefined) delete process.env.VITE_PLANTJES_API_BASE
+      else process.env.VITE_PLANTJES_API_BASE = apiBase
+    }
+  }, 60_000)
+
+  it('adds only the configured Plantjes API origin to the mobile-cloud CSP', async () => {
+    const apiBase = process.env.VITE_PLANTJES_API_BASE
+    const mobileCloudOutputDir = join(tempRoot, 'mobile-cloud')
+    process.env.VITE_PLANTJES_API_BASE = 'https://api.example.test'
+
+    try {
+      await build({
+        configFile,
+        logLevel: 'silent',
+        mode: 'mobile-cloud',
+        build: { outDir: mobileCloudOutputDir, emptyOutDir: true },
+      })
+      const mobileHtml = readFileSync(join(mobileCloudOutputDir, 'index.html'), 'utf8')
+      const mobileDocument = new JSDOM(mobileHtml).window.document
+      const mobilePolicy = mobileDocument.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')
+
+      expect(mobilePolicy).toContain("connect-src 'self' https://api.example.test")
+      expect(mobilePolicy).not.toContain('*')
+    } finally {
+      if (apiBase === undefined) delete process.env.VITE_PLANTJES_API_BASE
+      else process.env.VITE_PLANTJES_API_BASE = apiBase
+    }
+  }, 60_000)
 
   it('disables source maps and emits no source map files or references', () => {
     expect(resolvedConfig.build.sourcemap).toBe(false)

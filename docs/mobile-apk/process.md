@@ -70,18 +70,21 @@ Impact checklist:
 5. Does it change a security control or alert suppression rationale?
 6. Does the migration/change log need a new row?
 
-Rule: platform-specific behaviour stays in `android/`/`ios/`; shared security behaviour and the no-egress guarantee are never weakened for either platform. Escalate unresolved trade-offs to issue #45 and the risk log.
+Rule: platform-specific behaviour stays in `android/`/`ios/`. No third-party egress is allowed. The opt-in `mobile-cloud` build may reach only the configured Plantjes HTTPS API; document and test any networking/permission change in issue #45 and the risk log.
 
 ## Packaging workflow (target state after MOB-04)
 
 ```sh
 npm ci
 npm test
-npm run build           # shared production bundle in dist/
-npm run sync:android    # cap sync android after the production build
-npm run open:android    # opens the native Android project
-npm run build:android   # documented debug or release build entry point
+npm run mobile:build        # local-only Android build in dist/, then cap sync
+npm run mobile:cloud-build  # opt-in: requires VITE_PLANTJES_API_BASE, then cap sync
+npm run open:android        # opens the native Android project
 ```
+
+Cloud builds use the API origin configured by `VITE_PLANTJES_API_BASE` and
+require the exact Android WebView origin `https://localhost` in API CORS. They
+must not add third-party runtime requests.
 
 Capacitor config requirements:
 

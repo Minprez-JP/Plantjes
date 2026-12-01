@@ -54,7 +54,7 @@ export function AccountDialog({
         </div>
 
         <p className="dialog-intro">
-          Plantjes is local-first. You can optionally log in to sync your journal across devices. Cloud sync sends account and journal data to Plantjes cloud endpoints; local mode keeps data on this device.
+          Plantjes is local-first. You can optionally log in to sync supported plant fields across devices. Cloud sync sends account and plant data to Plantjes cloud endpoints; photos remain on this device.
         </p>
 
         <div className="account-dialog-card">
