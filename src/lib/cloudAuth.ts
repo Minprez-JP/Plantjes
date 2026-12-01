@@ -21,14 +21,55 @@ export interface CloudAuthError {
   message: string
 }
 
+export type CloudAuthIssue = 'offline' | 'revoked' | null
+
+export interface ValidCloudSession {
+  session: CloudSession | null
+  issue: CloudAuthIssue
+}
+
+export interface ApiRequestOptions {
+  method?: 'GET' | 'POST'
+  token?: string
+  body?: unknown
+  query?: Record<string, string | number>
+}
+
 const API_BASE = ((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_PLANTJES_API_BASE ?? '').replace(/\/$/, '')
+let runtimeApiBase = API_BASE
 const SESSION_KEY = 'plantjes.cloud.session.v1'
+const LEGACY_SESSION_KEY = SESSION_KEY
 const REQUEST_TIMEOUT_MS = 15_000
 const MAX_RETRIES = 2
 
+// Tokens stay in memory for the lifetime of the page and only fall back to
+// sessionStorage so a tab close clears them. localStorage is never used again.
+let memorySession: CloudSession | null = null
+let refreshInFlight: Promise<ValidCloudSession> | null = null
+
+export function setCloudApiBaseForTests(baseUrl: string): void {
+  runtimeApiBase = baseUrl.replace(/\/$/, '')
+}
+
 function getApiBase(): string {
-  if (API_BASE) return API_BASE
+  if (runtimeApiBase) return runtimeApiBase
   throw new Error('Cloud API is not configured. Set VITE_PLANTJES_API_BASE.')
+}
+
+function sessionStorageOrNull(): Storage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.sessionStorage
+  } catch {
+    return null
+  }
+}
+
+function localStorageOrNull(): Storage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage
+  } catch {
+    return null
+  }
 }
 
 function isSession(value: unknown): value is CloudSession {
@@ -46,22 +87,33 @@ function isSession(value: unknown): value is CloudSession {
 }
 
 export function loadCloudSession(): CloudSession | null {
+  // Remove tokens persisted by the earlier localStorage MVP.
+  localStorageOrNull()?.removeItem(LEGACY_SESSION_KEY)
+  if (memorySession) return memorySession
   try {
-    const raw = window.localStorage.getItem(SESSION_KEY)
+    const raw = sessionStorageOrNull()?.getItem(SESSION_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as unknown
-    return isSession(parsed) ? parsed : null
+    memorySession = isSession(parsed) ? parsed : null
+    return memorySession
   } catch {
     return null
   }
 }
 
 export function saveCloudSession(session: CloudSession): void {
-  window.localStorage.setItem(SESSION_KEY, JSON.stringify(session))
+  memorySession = session
+  try {
+    sessionStorageOrNull()?.setItem(SESSION_KEY, JSON.stringify(session))
+  } catch {
+    // Memory-only is still a valid secure fallback when storage is unavailable.
+  }
 }
 
 export function clearCloudSession(): void {
-  window.localStorage.removeItem(SESSION_KEY)
+  memorySession = null
+  sessionStorageOrNull()?.removeItem(SESSION_KEY)
+  localStorageOrNull()?.removeItem(LEGACY_SESSION_KEY)
 }
 
 function wait(ms: number): Promise<void> {
@@ -70,43 +122,58 @@ function wait(ms: number): Promise<void> {
 
 function retryDelayMs(response: Response, attempt: number): number {
   const retryAfter = response.headers.get('retry-after')
-  const seconds = retryAfter ? Number(retryAfter) : NaN
-  if (Number.isFinite(seconds) && seconds > 0) return Math.min(seconds * 1000, 30_000)
+  if (retryAfter) {
+    const seconds = Number(retryAfter)
+    if (Number.isFinite(seconds) && seconds > 0) return Math.min(seconds * 1000, 30_000)
+    const date = Date.parse(retryAfter)
+    if (!Number.isNaN(date)) return Math.min(Math.max(0, date - Date.now()), 30_000)
+  }
   return Math.min(500 * 2 ** attempt, 5_000)
 }
 
-async function postJson<T>(path: string, body: unknown, attempt = 0): Promise<T> {
+function requestError(message: string, code: string, status: number): Error {
+  return Object.assign(new Error(message), { code, status })
+}
+
+async function requestJson<T>(path: string, options: ApiRequestOptions, attempt = 0): Promise<T> {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   try {
-    const response = await fetch(`${getApiBase()}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+    const url = new URL(`${getApiBase()}${path}`)
+    for (const [key, value] of Object.entries(options.query ?? {})) url.searchParams.set(key, String(value))
+
+    const headers: Record<string, string> = {}
+    if (options.token) headers.Authorization = `Bearer ${options.token}`
+    if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+
+    const response = await fetch(url.toString(), {
+      method: options.method ?? 'GET',
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: controller.signal,
     })
     const text = await response.text()
     let data: unknown = null
     try { data = text ? JSON.parse(text) as unknown : null } catch { data = null }
-    if (response.status === 429 && attempt < MAX_RETRIES) {
+
+    // API Gateway HTTP API throttling currently surfaces as 503 without Retry-After;
+    // Lambda handlers return 429 with a numeric Retry-After. Retry both.
+    if ((response.status === 429 || response.status === 503) && attempt < MAX_RETRIES) {
       await wait(retryDelayMs(response, attempt))
-      return postJson<T>(path, body, attempt + 1)
+      return requestJson<T>(path, options, attempt + 1)
     }
     if (!response.ok) {
       const err = (data as { error?: CloudAuthError } | null)?.error
-      throw Object.assign(new Error(err?.message ?? 'Request failed.'), {
-        code: err?.code ?? 'REQUEST_FAILED',
-        status: response.status,
-      })
+      throw requestError(err?.message ?? 'Request failed.', err?.code ?? 'REQUEST_FAILED', response.status)
     }
     return data as T
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw Object.assign(new Error('Request timed out. Please try again.'), { code: 'TIMEOUT', status: 0 })
+      throw requestError('Request timed out. Please try again.', 'TIMEOUT', 0)
     }
     if (err instanceof TypeError && attempt < MAX_RETRIES) {
       await wait(Math.min(500 * 2 ** attempt, 5_000))
-      return postJson<T>(path, body, attempt + 1)
+      return requestJson<T>(path, options, attempt + 1)
     }
     throw err
   } finally {
@@ -114,18 +181,31 @@ async function postJson<T>(path: string, body: unknown, attempt = 0): Promise<T>
   }
 }
 
+function postJson<T>(path: string, body: unknown): Promise<T> {
+  return requestJson<T>(path, { method: 'POST', body })
+}
+
+/** Authenticated API call used by sync. Prefer the ID token until the contract is finalized. */
+export function apiRequest<T>(path: string, options: ApiRequestOptions): Promise<T> {
+  return requestJson<T>(path, options)
+}
+
+function expiryFrom(expiresIn: number): number {
+  return Date.now() + Math.max(0, expiresIn - 30) * 1000
+}
+
 export async function loginCloud(accountName: string, password: string): Promise<CloudSession> {
   const data = await postJson<{ tokens: CloudTokens, account: CloudAccount }>('/v1/auth/login', { accountName, password })
   const session: CloudSession = {
     tokens: data.tokens,
     account: data.account,
-    expiresAt: Date.now() + Math.max(0, data.tokens.expiresIn - 30) * 1000,
+    expiresAt: expiryFrom(data.tokens.expiresIn),
   }
   saveCloudSession(session)
   return session
 }
 
-export async function refreshCloudSession(session: CloudSession): Promise<CloudSession> {
+async function refreshTokens(session: CloudSession): Promise<CloudSession> {
   const data = await postJson<{ tokens: CloudTokens }>('/v1/auth/refresh', { refreshToken: session.tokens.refreshToken })
   const next: CloudSession = {
     tokens: {
@@ -133,22 +213,41 @@ export async function refreshCloudSession(session: CloudSession): Promise<CloudS
       refreshToken: data.tokens.refreshToken || session.tokens.refreshToken,
     },
     account: session.account,
-    expiresAt: Date.now() + Math.max(0, data.tokens.expiresIn - 30) * 1000,
+    expiresAt: expiryFrom(data.tokens.expiresIn),
   }
   saveCloudSession(next)
   return next
 }
 
-export async function getValidCloudSession(): Promise<CloudSession | null> {
+export async function refreshCloudSession(session: CloudSession): Promise<CloudSession> {
+  return refreshTokens(session)
+}
+
+function isOfflineError(err: unknown): boolean {
+  const status = (err as { status?: number }).status
+  const code = (err as { code?: string }).code
+  return status === 0 || code === 'TIMEOUT' || code === 'NETWORK_ERROR'
+}
+
+export function getValidCloudSession(): Promise<ValidCloudSession> {
   const session = loadCloudSession()
-  if (!session) return null
-  if (Date.now() < session.expiresAt) return session
-  try {
-    return await refreshCloudSession(session)
-  } catch {
-    clearCloudSession()
-    return null
-  }
+  if (!session) return Promise.resolve({ session: null, issue: null })
+  if (Date.now() < session.expiresAt) return Promise.resolve({ session, issue: null })
+  if (refreshInFlight) return refreshInFlight
+
+  refreshInFlight = refreshTokens(session)
+    .then((next): ValidCloudSession => ({ session: next, issue: null }))
+    .catch((err): ValidCloudSession => {
+      if (isOfflineError(err) || err instanceof TypeError) {
+        // Keep the cached tokens: a transient offline refresh should not sign the user out.
+        return { session, issue: 'offline' }
+      }
+      clearCloudSession()
+      return { session: null, issue: 'revoked' }
+    })
+    .finally(() => { refreshInFlight = null })
+
+  return refreshInFlight
 }
 
 export async function logoutCloud(refreshToken: string): Promise<void> {
@@ -160,5 +259,5 @@ export async function logoutCloud(refreshToken: string): Promise<void> {
 }
 
 export function isCloudConfigured(): boolean {
-  return API_BASE.length > 0
+  return runtimeApiBase.length > 0
 }

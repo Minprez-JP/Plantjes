@@ -15,7 +15,7 @@ Cloud sync is optional and only active when the app is configured with a Plantje
 When cloud sync is used, Plantjes sends data needed to provide the service to Plantjes-controlled cloud endpoints over HTTPS, including:
 
 - Account identifiers: account name, internal account ID, Cognito subject/token claims required for authentication.
-- Authentication data: sign-in requests, refresh/logout requests, and issued tokens.
+- Authentication data: sign-in requests, refresh/logout requests, and issued tokens. The app uses memory plus tab-scoped session storage for the cloud session; it no longer persists tokens in `localStorage`.
 - Journal sync data: plants, locations, care events/notes fields included in sync payloads, sync metadata (IDs, revisions, timestamps, conflict data).
 - Operational metadata: request timestamps, error status, and audit events needed for security and reliability.
 
@@ -29,7 +29,7 @@ Plantjes cloud currently does **not** require email or phone number. It does **n
 ## Retention and deletion
 
 - Local data remains on your device until you delete it or clear app/browser storage.
-- Cloud data retention/deletion controls are being implemented as part of the cloud migration. Until account deletion is fully available in-app, contact the maintainer for account/data deletion requests.
+- Cloud data retention/deletion controls are being implemented as part of the cloud migration. Until account deletion is fully available in-app, contact the maintainer for account/data deletion requests. Signing out clears tab-scoped cloud tokens and local sync outbox/snapshot metadata.
 
 ## Security
 

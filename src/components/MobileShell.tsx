@@ -55,6 +55,7 @@ function writeMobileHash(screen: MobileScreen, mode: 'push' | 'replace') {
   else window.history.replaceState(window.history.state, '', next)
 }
 
+import type { CloudSyncStatus } from '../hooks/useCloudSync'
 import type { CloudSession } from '../lib/cloudAuth'
 
 interface MobileShellProps {
@@ -78,6 +79,7 @@ interface MobileShellProps {
   cloudConfigured: boolean
   cloudBusy: boolean
   cloudError: string
+  cloudSync: CloudSyncStatus
   onCloudLogin: (accountName: string, password: string) => Promise<boolean>
   onCloudLogout: () => Promise<void>
   children: ReactNode
@@ -104,6 +106,7 @@ export function MobileShell({
   cloudConfigured,
   cloudBusy,
   cloudError,
+  cloudSync,
   onCloudLogin,
   onCloudLogout,
   children,
@@ -226,6 +229,7 @@ export function MobileShell({
               cloudConfigured={cloudConfigured}
               cloudBusy={cloudBusy}
               cloudError={cloudError}
+              cloudSync={cloudSync}
               onLogin={onCloudLogin}
               onLogout={onCloudLogout}
             />
@@ -627,12 +631,13 @@ interface MobileAccountScreenProps {
   cloudConfigured: boolean
   cloudBusy: boolean
   cloudError: string
+  cloudSync: CloudSyncStatus
   onLogin: (accountName: string, password: string) => Promise<boolean>
   onLogout: () => Promise<void>
 }
 
 function MobileAccountScreen({
-  plantCount, onImport, onExport, cloudSession, cloudConfigured, cloudBusy, cloudError, onLogin, onLogout,
+  plantCount, onImport, onExport, cloudSession, cloudConfigured, cloudBusy, cloudError, cloudSync, onLogin, onLogout,
 }: MobileAccountScreenProps) {
   const [accountName, setAccountName] = useState('')
   const [password, setPassword] = useState('')
@@ -653,11 +658,22 @@ function MobileAccountScreen({
         <h2>{signedIn ? 'Signed in' : 'Cloud sync'}</h2>
         <p>{signedIn ? `Signed in as ${cloudSession.account.accountName}.` : 'Sign in with your Plantjes account to access cloud sync.'}</p>
         {signedIn ? (
-          <div className="mobile-account-actions">
-            <button type="button" className="mobile-account-action is-primary" disabled={cloudBusy} onClick={() => { void onLogout() }}>
-              {cloudBusy ? 'Signing out…' : 'Log out'}
-            </button>
-          </div>
+          <>
+            <p className="mobile-account-footnote" aria-live="polite">
+              {cloudSync.syncing
+                ? 'Syncing with the cloud…'
+                : cloudSync.lastSyncedAt
+                  ? `Last synced ${new Date(cloudSync.lastSyncedAt).toLocaleTimeString()}.`
+                  : 'Cloud sync is starting.'}
+            </p>
+            {cloudSync.conflicts > 0 && <p className="mobile-account-footnote">{cloudSync.conflicts} sync conflict(s) recorded.</p>}
+            {cloudSync.error && <p className="mobile-account-footnote" role="alert">{cloudSync.error}</p>}
+            <div className="mobile-account-actions">
+              <button type="button" className="mobile-account-action is-primary" disabled={cloudBusy} onClick={() => { void onLogout() }}>
+                {cloudBusy ? 'Signing out…' : 'Log out'}
+              </button>
+            </div>
+          </>
         ) : (
           <form
             className="mobile-account-form"

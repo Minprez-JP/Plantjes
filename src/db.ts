@@ -58,6 +58,28 @@ export interface Plant {
   expectedHeightCm?: number
   heightAfterPruningCm?: number
   pruningNotes?: string
+  /** Stable cloud identifier. Non-indexed, so it needs no Dexie version bump. */
+  cloudSyncId?: string
+}
+
+export interface CloudSyncSnapshot {
+  key: string
+  accountId: string
+  cursor: string
+  updatedAt: number
+  items: Record<string, {
+    fields: Record<string, unknown>
+    revisions: Record<string, number>
+    deletedAt: number | null
+  }>
+}
+
+export interface CloudOutboxChange {
+  id?: number
+  changeId: string
+  accountId: string
+  payload: Record<string, unknown>
+  createdAt: number
 }
 
 // Retained from the pre-release name so existing journals keep loading.
@@ -67,6 +89,8 @@ const DATABASE_NAME = 'tend-plant-journal'
 class PlantDatabase extends Dexie {
   plants!: Table<Plant, number>
   locations!: Table<PlantLocation, number>
+  syncState!: Table<CloudSyncSnapshot, string>
+  outbox!: Table<CloudOutboxChange, number>
 
   constructor() {
     super(DATABASE_NAME)
@@ -79,6 +103,12 @@ class PlantDatabase extends Dexie {
     this.version(3).stores({
       plants: '++id, name, environment, location',
       locations: '++id, &normalizedName',
+    })
+    this.version(4).stores({
+      plants: '++id, name, environment, location',
+      locations: '++id, &normalizedName',
+      syncState: 'key, accountId',
+      outbox: '++id, changeId, accountId, syncId',
     })
   }
 }
