@@ -1,6 +1,6 @@
 # Plantjes mobile APK release
 
-Status: **M1 go — v1.2.3 pre-release published; opt-in cloud pilot merged; preparing v1.4.0 Android cloud pre-release** (last updated 2026-12-01)
+Status: **M1 go — v1.4.0 Android cloud pilot pre-release published; manual device validation pending** (last updated 2026-12-01)
 
 This is the canonical entry point for the local-run Android APK work. The shared React/Vite application lives on the protected `main` branch. The Capacitor `android/` scaffold is merged on `main` through #81/#34. Mobile work is done on short-lived topic branches and merged into `main`.
 
@@ -18,7 +18,7 @@ This is the canonical entry point for the local-run Android APK work. The shared
 - Merged in-app camera capture: [Issue #51 — Take photo on mobile](https://github.com/Minprez-JP/Plantjes/issues/51), squash commit [`1c8c291`](https://github.com/Minprez-JP/Plantjes/commit/1c8c291).
 - Legacy branches: `archive/v2-mobile` and `archive/mobile-branch` are retained for history but are **not** active baselines. `archive/*` is read-only and delete-protected; fork the repository if you need to work on archived history.
 
-> M1 gate decision: **GO (engineering feasibility)**, recorded in #48 on 2026-11-23. Clean-checkout debug APKs were built and installed, with pre-releases published as [v1.2.0](https://github.com/Minprez-JP/Plantjes/releases/tag/v1.2.0) through [v1.2.3](https://github.com/Minprez-JP/Plantjes/releases/tag/v1.2.3). The scaffold merged into `main` via #81 on 2026-11-23. The rolling `v1.2` tag points to the latest 1.2.x commit; per-release tags remain immutable.
+> M1 gate decision: **GO (engineering feasibility)**, recorded in #48 on 2026-11-23. The v1.2.0–v1.2.3 and v1.4.0 Android pre-releases are published. The scaffold merged into `main` via #81 on 2026-11-23. Rolling `v1.2` and `v1.4` tags point to their release lines; immutable per-release tags remain unchanged.
 
 ## Canonical documents
 
@@ -43,24 +43,21 @@ The APK requests `CAMERA` only after the user taps **Take photo**, reads the in-
 
 | Item | Value |
 | --- | --- |
-| Pre-release | [v1.2.3 — Plantjes. Android pre-release](https://github.com/Minprez-JP/Plantjes/releases/tag/v1.2.3) |
-| Version | `1.2.3` (`versionCode=123`, Android `versionName=1.2.3`, `package.json` 1.2.3) |
-| Tagged source commit | [`951b627`](https://github.com/Minprez-JP/Plantjes/commit/951b627392aa9f44b3c0582885ca3852a94312e3) |
-| Merged `main` commit | [`9b4a57c`](https://github.com/Minprez-JP/Plantjes/commit/9b4a57ca73b548226d3c9df96578a5d4cf77bb76) |
-| APK | `app-debug.apk`, 8,715,142 bytes, SHA-256 `8E456D74D30788034C4F88D8D67B3701265043F9642DFCBE7D273DAE95AD6349` |
-| Device evidence | Android 17 / API 37 Pixel_10 AVD; [issue #51 screenshots and permission states](./docs/mobile-apk/screenshots/issue-51/README.md) |
-| Signing | Debug-signed engineering build; no signed store APK in this release |
-
-## Upcoming pre-release: v1.4.0
-
-The next prerelease is prepared for the opt-in Android cloud pilot. It will use `versionCode=140`, Android `versionName=1.4.0`, and a debug-signed APK. Build it with `npm run mobile:cloud-build` and `VITE_PLANTJES_API_BASE` set to the deployed Plantjes API. The APK syncs supported plant fields; photos remain local. Manual device testing is still pending; see [`docs/cloud-pilot-manual-test.md`](./docs/cloud-pilot-manual-test.md).
+| Pre-release | [v1.4.0 — Plantjes Android cloud pilot](https://github.com/Minprez-JP/Plantjes/releases/tag/v1.4.0) |
+| Version | `1.4.0` (`versionCode=140`, Android `versionName=1.4.0`, `package.json` 1.4.0) |
+| Tagged source commit | [`91e5279`](https://github.com/Minprez-JP/Plantjes/commit/91e52792140bd4eb8ee644d0e5b74451eaecd6bc) |
+| Merged `main` commit | [`91e5279`](https://github.com/Minprez-JP/Plantjes/commit/91e52792140bd4eb8ee644d0e5b74451eaecd6bc) |
+| APK | `app-debug.apk`, 8,722,297 bytes, SHA-256 `E4764D8BE58B7F521350E68B6DE0AEB141351954B32367DAE2014AC444E3DA8D` |
+| Assets | [`app-debug.apk`](https://github.com/Minprez-JP/Plantjes/releases/download/v1.4.0/app-debug.apk), [`THIRD_PARTY_NOTICES-v1.4.0.md`](https://github.com/Minprez-JP/Plantjes/releases/download/v1.4.0/THIRD_PARTY_NOTICES-v1.4.0.md) |
+| Device evidence | Manual cloud pilot validation pending; use [`docs/cloud-pilot-manual-test.md`](./docs/cloud-pilot-manual-test.md). Prior camera evidence: [issue #51](./docs/mobile-apk/screenshots/issue-51/README.md) |
+| Signing | Debug-signed engineering prerelease; not a Play Store or production-signed APK |
 
 ## Install, backup, uninstall and rollback
 
 Install or upgrade from the pre-release assets:
 
 ```powershell
-gh release download v1.2.3 --repo Minprez-JP/Plantjes --pattern app-debug.apk
+gh release download v1.4.0 --repo Minprez-JP/Plantjes --pattern app-debug.apk
 adb install -r app-debug.apk
 ```
 
@@ -70,11 +67,11 @@ Plant and care data are stored locally in IndexedDB. Before uninstalling or down
 adb uninstall nl.plantjes.app
 ```
 
-To roll back to the previous engineering APK while preserving data, download v1.2.2 and allow the lower version code:
+To roll back to the previous engineering APK while preserving data, download v1.2.3 and allow the lower version code:
 
 ```powershell
-gh release download v1.2.2 --repo Minprez-JP/Plantjes --pattern app-debug.apk --dir ./rollback-v1.2.2
-adb install -r -d .\rollback-v1.2.2\app-debug.apk
+gh release download v1.2.3 --repo Minprez-JP/Plantjes --pattern app-debug.apk --dir ./rollback-v1.2.3
+adb install -r -d .\rollback-v1.2.3\app-debug.apk
 ```
 
 Rollback is supported only when the old and new APKs use the same signing key and the export/backup has been verified. Debug-signed builds are for local sideloading and are not a store upgrade path.
