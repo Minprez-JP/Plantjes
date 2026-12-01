@@ -650,7 +650,7 @@ function MobileAccountScreen({
       <header className="mobile-screen-heading">
         <p className="mobile-eyebrow">ACCOUNT</p>
         <h1>Your account</h1>
-        <p>{signedIn ? 'Your journal is connected to cloud sync.' : 'Plantjes is local-first. You can optionally log in when cloud sync is available.'}</p>
+        <p>{signedIn ? 'Supported plant fields sync with your account. Photos remain on this device.' : 'Plantjes is local-first. You can optionally log in when cloud sync is available.'}</p>
       </header>
 
       <div className="mobile-account-card">
