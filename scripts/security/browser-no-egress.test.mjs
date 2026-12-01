@@ -279,15 +279,30 @@ async function connectToPage(debugPort) {
 async function stopBrowser() {
   if (!browser || browser.exitCode !== null) return
   const stopped = new Promise((resolve) => browser.once('exit', resolve))
-  if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/PID', String(browser.pid), '/T', '/F'], { stdio: 'ignore' })
-  } else {
-    process.kill(-browser.pid, 'SIGTERM')
+  const signalTree = (signal) => {
+    if (process.platform === 'win32') {
+      spawnSync('taskkill', ['/PID', String(browser.pid), '/T', '/F'], { stdio: 'ignore' })
+      return
+    }
+    try {
+      process.kill(-browser.pid, signal)
+    } catch (error) {
+      if (error?.code !== 'ESRCH') throw error
+    }
   }
-  const exited = await Promise.race([
+
+  signalTree('SIGTERM')
+  let exited = await Promise.race([
     stopped.then(() => true),
-    new Promise((resolve) => setTimeout(() => resolve(false), 5000)),
+    new Promise((resolve) => setTimeout(() => resolve(false), 2000)),
   ])
+  if (!exited) {
+    signalTree('SIGKILL')
+    exited = await Promise.race([
+      stopped.then(() => true),
+      new Promise((resolve) => setTimeout(() => resolve(false), 3000)),
+    ])
+  }
   if (!exited) throw new Error('Chrome did not exit after the browser egress test.')
 }
 
