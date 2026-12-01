@@ -110,7 +110,7 @@ export function CareSidebar({
         </div>
       </section>
 
-      <p className="privacy-note"><span className="privacy-lock">●</span> Your plant journal stays in this browser.</p>
+      <p className="privacy-note"><span className="privacy-lock">●</span> Local-first by default. Cloud sync is optional.</p>
     </aside>
   )
 }

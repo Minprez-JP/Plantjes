@@ -1,0 +1,42 @@
+# Privacy statement
+
+**Plantjes** is a local-first plant journal. This statement describes how data is handled in the current app.
+
+## Local mode (default)
+
+- Plant records, locations, notes, care history, and photos are stored locally in your browser/app storage (IndexedDB/Dexie).
+- Plantjes does not send telemetry, analytics, or advertising data.
+- Clearing site/app data removes local data unless you exported a `.plantjes` backup.
+
+## Optional cloud sync
+
+Cloud sync is optional and only active when the app is configured with a Plantjes API and you sign in.
+
+When cloud sync is used, Plantjes sends data needed to provide the service to Plantjes-controlled cloud endpoints over HTTPS, including:
+
+- Account identifiers: account name, internal account ID, Cognito subject/token claims required for authentication.
+- Authentication data: sign-in requests, refresh/logout requests, and issued tokens.
+- Journal sync data: plants, locations, care events/notes fields included in sync payloads, sync metadata (IDs, revisions, timestamps, conflict data).
+- Operational metadata: request timestamps, error status, and audit events needed for security and reliability.
+
+Plantjes cloud currently does **not** require email or phone number. It does **not** intentionally collect advertising identifiers or behavioral analytics.
+
+## Backups
+
+- `.plantjes` backup files are unencrypted JSON files and may include embedded photo data.
+- Anyone with a backup file can read its contents. Store backups securely.
+
+## Retention and deletion
+
+- Local data remains on your device until you delete it or clear app/browser storage.
+- Cloud data retention/deletion controls are being implemented as part of the cloud migration. Until account deletion is fully available in-app, contact the maintainer for account/data deletion requests.
+
+## Security
+
+- Data in transit to Plantjes cloud endpoints uses HTTPS.
+- Cloud data is stored in AWS services configured by the Plantjes project (Cognito, DynamoDB, S3) with encryption at rest provided by AWS-managed service encryption in the current pilot.
+- No system can guarantee perfect security; report concerns via `SECURITY.md`.
+
+## Changes
+
+This privacy statement will be updated as cloud sync features evolve (photo sync, account export/delete UI, retention details).
