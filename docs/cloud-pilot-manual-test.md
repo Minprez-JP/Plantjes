@@ -21,8 +21,11 @@ The pilot syncs supported plant fields between browser/Android local Dexie datab
 ## A. Browser login
 
 1. Open the configured web app in browser profile A.
+> done
 2. Open **Account**. Confirm the cloud login form is available and the local backup controls remain available.
+> the cloud form is available, but the cloud sign-in option is greyed out with the message "Cloud login is not configured in this build."
 3. Try an intentionally incorrect password. Confirm login fails with a generic error and no token is persisted.
+> Sign in not available, test failed.
 4. Sign in with the existing test user. Confirm the account name is shown and the session is retained only for the current browser tab/session.
 5. In DevTools Network, confirm calls go only to the configured Plantjes API over HTTPS. Confirm there are no calls to third-party origins.
 6. Refresh the page. Confirm the session refreshes or remains signed in, and the request does not fail with an expired-token error.
