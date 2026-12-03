@@ -16,7 +16,8 @@ When cloud sync is used, Plantjes sends data needed to provide the service to Pl
 
 - Account identifiers: account name, internal account ID, Cognito subject/token claims required for authentication.
 - Authentication data: sign-in requests, refresh/logout requests, and issued tokens. The app uses memory plus tab-scoped session storage for the cloud session; it no longer persists tokens in `localStorage`.
-- Journal sync data: supported plant fields and notes included in sync payloads, plus sync metadata (IDs, revisions, timestamps, conflict data). Locations are currently stored as plant text; separate location/care-event records and photo Blobs are not synced in this pilot. Photos remain on the device.
+- Journal sync data: supported plant fields, notes, and photo object keys included in sync payloads, plus sync metadata (IDs, revisions, timestamps, conflict data). Locations are currently stored as plant text; separate location/care-event records and photo Blobs themselves are not part of the JSON sync payload.
+- Photos: when you are signed in and photo sync is configured, the app uploads the plant photo to Plantjes-controlled S3 storage using a short-lived presigned URL. Other signed-in devices download it through a short-lived signed CloudFront URL and cache the image locally.
 - Operational metadata: request timestamps, error status, and audit events needed for security and reliability.
 
 Plantjes cloud currently does **not** require email or phone number. It does **not** intentionally collect advertising identifiers or behavioral analytics.
@@ -30,6 +31,7 @@ Plantjes cloud currently does **not** require email or phone number. It does **n
 
 - Local data remains on your device until you delete it or clear app/browser storage.
 - Cloud data retention/deletion controls are being implemented as part of the cloud migration. Until account deletion is fully available in-app, contact the maintainer for account/data deletion requests. Signing out clears tab-scoped cloud tokens and local sync outbox/snapshot metadata.
+- Removing a plant photo clears its cloud key and the cached copy on syncing devices. Uploaded photo objects may remain in cloud storage until account/data deletion is available; abandoned pending uploads expire after 7 days.
 
 ## Security
 
@@ -39,4 +41,4 @@ Plantjes cloud currently does **not** require email or phone number. It does **n
 
 ## Changes
 
-This privacy statement will be updated as cloud sync features evolve (photo sync, account export/delete UI, retention details).
+This privacy statement will be updated as cloud sync features evolve (account export/delete UI, photo object retention, deletion details).

@@ -32,7 +32,7 @@ npm ci
 npm run dev
 ```
 
-Cloud sync is optional. Copy `.env.example` to `.env.local` to configure the API endpoint. The deployed pilot allows `http://localhost:5173` and `http://localhost` for web development plus `https://localhost` for the Capacitor Android WebView. Production browser origins must be explicitly added to the API CORS allowlist before release. For Android, use `npm run mobile:cloud-build`; the default `npm run mobile:build` strips the API endpoint.
+Cloud sync is optional. Copy `.env.example` to `.env.local` to configure the API endpoint and, for photos, the exact S3 upload and CloudFront delivery origins from the stack Outputs. The deployed pilot allows `http://localhost:5173` and `http://localhost` for web development plus `https://localhost` for the Capacitor Android WebView. Production browser origins must be explicitly added to the API CORS allowlist before release. For Android, use `npm run mobile:cloud-build`; the default `npm run mobile:build` strips the API and photo origins.
 
 Create a production build:
 
@@ -52,7 +52,7 @@ To preview a production build locally, run `npm run preview` after building.
 
 Plantjes is local-first. By default, plant records, locations, notes, and uploaded photos are stored locally in IndexedDB (Dexie) and no telemetry is sent.
 
-Optional cloud sync is available when configured in a browser build or the Android cloud build. If you sign in, supported plant fields are sent to Plantjes cloud endpoints over HTTPS. Photos remain local in this pilot. Local mode remains available and continues to work offline.
+Optional cloud sync is available when configured in a browser build or the Android cloud build. If you sign in, supported plant fields and photos are sent to Plantjes cloud endpoints over HTTPS. Photos use short-lived presigned upload and signed download links, and each device keeps a local cached copy. Local mode remains available and continues to work offline.
 
 `.plantjes` backups are unencrypted JSON files with embedded photo data. Store them somewhere you trust.
 

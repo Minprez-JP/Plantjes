@@ -83,8 +83,10 @@ npm run open:android        # opens the native Android project
 ```
 
 Cloud builds use the API origin configured by `VITE_PLANTJES_API_BASE` and
-require the exact Android WebView origin `https://localhost` in API CORS. They
-must not add third-party runtime requests.
+require the exact Android WebView origin `https://localhost` in API CORS. Photo
+sync is enabled only when `VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN` and
+`VITE_PLANTJES_PHOTOS_CDN_ORIGIN` are also set to the exact S3 upload and
+CloudFront delivery origins. They must not add third-party runtime requests.
 
 Capacitor config requirements:
 

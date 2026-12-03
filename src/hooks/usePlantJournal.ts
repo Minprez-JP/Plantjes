@@ -81,6 +81,7 @@ export interface PlantJournal {
   openImport: () => void
   closeImport: () => void
   importJournal: (backup: ParsedPlantjesSuccess) => Promise<boolean>
+  reloadPlants: () => Promise<void>
   waterPlant: (plant: Plant) => Promise<void>
   waterPlants: (plants: readonly Plant[]) => Promise<boolean>
   fertilizePlant: (plant: Plant) => Promise<void>
@@ -144,6 +145,15 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
   const feedingTrackedCount = useMemo(() => countTrackedFeeding(rows), [rows])
   const nextFeedingLabel = useMemo(() => formatNextFeeding(rows, derivedNow), [rows, derivedNow])
   const wateredCount = rows.length - dueRows.length
+
+  /** Re-reads the database after cloud sync writes photos or remote fields. */
+  const reloadPlants = useCallback(async () => {
+    try {
+      setPlants(await plantDatabase.plants.toArray())
+    } catch {
+      // Keep the in-memory collection if a re-read fails.
+    }
+  }, [])
 
   const openNewPlant = useCallback(() => {
     setEditingPlant(null)
@@ -517,6 +527,7 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
     openImport,
     closeImport,
     importJournal,
+    reloadPlants,
     waterPlant,
     waterPlants,
     fertilizePlant,

@@ -37,7 +37,7 @@ This is the canonical entry point for the local-run Android APK work. The shared
 
 ## Android permissions
 
-The APK requests `CAMERA` only after the user taps **Take photo**, reads the in-app rationale, and confirms. The camera is used solely to add a photo to a plant card and writes to an app-private cache file that is deleted on success, cancel, and retake. The manifest also includes `INTERNET` for the opt-in cloud pilot. The ordinary `mobile:build` has no API base and remains local-only; `mobile:cloud-build` embeds only the configured Plantjes HTTPS API origin, with API CORS restricted to the Capacitor origin `https://localhost`. No cleartext, telemetry, third-party requests, or storage permissions are used. Photos remain local and are not uploaded in this pilot.
+The APK requests `CAMERA` only after the user taps **Take photo**, reads the in-app rationale, and confirms. The camera is used solely to add a photo to a plant card and writes to an app-private cache file that is deleted on success, cancel, and retake. The manifest also includes `INTERNET` for the opt-in cloud pilot. The ordinary `mobile:build` has no API or photo origins and remains local-only; `mobile:cloud-build` embeds only the configured Plantjes HTTPS API origin plus the optional S3 upload and CloudFront photo origins, with API CORS restricted to the Capacitor origin `https://localhost`. No cleartext, telemetry, third-party requests, or storage permissions are used. The tagged v1.4.0 artifact predates photo sync; builds from current `main` upload a photo only while signed in and only when the photo origins are configured.
 
 ## Current release
 

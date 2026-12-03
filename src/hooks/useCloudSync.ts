@@ -17,6 +17,7 @@ const SIGNATURE_FIELDS = [
   'winterHardy', 'draftSensitive', 'minHumidity', 'maxHumidity', 'notes', 'createdAt',
   'edibility', 'toxicity', 'origin', 'soilDrainage', 'soilComposition', 'soilPh',
   'pruningTime', 'expectedHeightCm', 'heightAfterPruningCm', 'pruningNotes',
+  'photoKeys', 'imageCloudDirty', 'imageCloudKey',
 ] as const
 
 type SyncRunResult = Awaited<ReturnType<typeof syncCloud>> | null
@@ -33,6 +34,7 @@ export function useCloudSync(
   rows: PlantRow[],
   ensureSession: () => Promise<CloudSession | null>,
   enabled = true,
+  onSynced?: () => Promise<void> | void,
 ): CloudSyncStatus {
   const [status, setStatus] = useState<CloudSyncStatus>({
     syncing: false,
@@ -85,6 +87,13 @@ export function useCloudSync(
           conflicts: result.conflicts,
           rejected: result.rejected,
         })
+        // Sync writes photos and remote field values straight to Dexie, so the
+        // journal state must be re-read for the new images to appear.
+        try {
+          await onSynced?.()
+        } catch {
+          // A refresh failure must not turn a successful sync into an error.
+        }
       } catch (err) {
         if (!active) return
         setStatus((current) => ({
@@ -99,7 +108,7 @@ export function useCloudSync(
 
     void run()
     return () => { active = false }
-  }, [enabled, ensureSession, session, signature])
+  }, [enabled, ensureSession, onSynced, session, signature])
 
   return status
 }

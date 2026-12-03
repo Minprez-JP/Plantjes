@@ -26,6 +26,16 @@ export interface PlantLocation {
   normalizedName: string
 }
 
+export interface CloudPhotoUpload {
+  photoId: string
+  key: string
+  url: string
+  headers: Record<string, string>
+  expiresAt: number
+  mime: string
+  bytes: number
+}
+
 export interface Plant {
   id?: number
   name: string
@@ -47,6 +57,17 @@ export interface Plant {
   notes: string
   imageBlob?: Blob
   imageOptimized?: boolean
+  /**
+   * Cloud object keys for this plant, synced as plant metadata. The client
+   * never builds S3 or CloudFront URLs from these values.
+   */
+  photoKeys?: string[]
+  /** Local marker: imageBlob changed since the last successful cloud upload. */
+  imageCloudDirty?: boolean
+  /** Local marker: cloud key currently represented by imageBlob. */
+  imageCloudKey?: string
+  /** Local retry state for an upload in flight; never synced or exported. */
+  photoUpload?: CloudPhotoUpload
   createdAt: string
   edibility: string
   toxicity: string

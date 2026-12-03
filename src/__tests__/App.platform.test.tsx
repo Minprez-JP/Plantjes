@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import App from '../App'
 import type { Plant } from '../db'
 import { usePlantJournal, type PlantJournal } from '../hooks/usePlantJournal'
+import { setCloudApiBaseForTests } from '../lib/cloudAuth'
 import { isNativeMobilePlatform } from '../lib/platform'
 import type { PlantRow } from '../types'
 
@@ -104,6 +105,7 @@ function makeJournal(overrides: Partial<PlantJournal> = {}): PlantJournal {
     openImport: vi.fn(),
     closeImport: vi.fn(),
     importJournal: vi.fn().mockResolvedValue(true),
+    reloadPlants: vi.fn().mockResolvedValue(undefined),
     waterPlant: vi.fn().mockResolvedValue(undefined),
     waterPlants: vi.fn().mockResolvedValue(true),
     fertilizePlant: vi.fn().mockResolvedValue(undefined),
@@ -254,6 +256,8 @@ describe('App platform shell', () => {
   })
 
   it('exposes account login and backup actions on the account screen', () => {
+    // Vitest loads .env.local, so force the local-only state this test asserts.
+    setCloudApiBaseForTests('')
     vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
     render(<App />)
 

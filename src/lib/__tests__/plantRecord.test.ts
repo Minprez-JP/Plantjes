@@ -220,4 +220,87 @@ describe('buildPlantRecord', () => {
     expect(withImage.imageOptimized).toBe(true)
     expect(withoutImage.imageOptimized).toBe(false)
   })
+
+  it('preserves the cloud identity and synced photo key when the photo is unchanged', () => {
+    const imageBlob = new Blob(['photo'])
+    const previous = makePlant({
+      id: 7,
+      cloudSyncId: 'plant-1',
+      imageBlob,
+      photoKeys: ['accounts/a/plants/plant-1/photo-1.webp'],
+      imageCloudKey: 'accounts/a/plants/plant-1/photo-1.webp',
+      imageCloudDirty: false,
+      photoUpload: {
+        photoId: 'photo-1',
+        key: 'accounts/a/plants/plant-1/photo-1.webp',
+        url: 'https://uploads.example.test/object',
+        headers: { 'content-type': 'image/webp' },
+        expiresAt: Date.now() + 60_000,
+        mime: 'image/webp',
+        bytes: 5,
+      },
+    })
+
+    const record = buildPlantRecord({
+      values: FORM,
+      previous,
+      now: NOW_ISO,
+      imageBlob,
+      imageOptimized: true,
+    })
+
+    expect(record.cloudSyncId).toBe('plant-1')
+    expect(record.photoKeys).toEqual(['accounts/a/plants/plant-1/photo-1.webp'])
+    expect(record.imageCloudKey).toBe('accounts/a/plants/plant-1/photo-1.webp')
+    expect(record.imageCloudDirty).toBe(false)
+    expect(record.photoUpload?.photoId).toBe('photo-1')
+  })
+
+  it('marks a replaced photo for upload and keeps the previous key until it succeeds', () => {
+    const previous = makePlant({
+      id: 7,
+      cloudSyncId: 'plant-1',
+      imageBlob: new Blob(['old']),
+      photoKeys: ['accounts/a/plants/plant-1/photo-1.webp'],
+      imageCloudKey: 'accounts/a/plants/plant-1/photo-1.webp',
+      imageCloudDirty: false,
+    })
+
+    const record = buildPlantRecord({
+      values: FORM,
+      previous,
+      now: NOW_ISO,
+      imageBlob: new Blob(['new']),
+      imageOptimized: true,
+    })
+
+    expect(record.cloudSyncId).toBe('plant-1')
+    expect(record.photoKeys).toEqual(['accounts/a/plants/plant-1/photo-1.webp'])
+    expect(record.imageCloudDirty).toBe(true)
+    expect(record.photoUpload).toBeUndefined()
+  })
+
+  it('clears the photo reference when the photo is removed', () => {
+    const previous = makePlant({
+      id: 7,
+      cloudSyncId: 'plant-1',
+      imageBlob: new Blob(['old']),
+      photoKeys: ['accounts/a/plants/plant-1/photo-1.webp'],
+      imageCloudKey: 'accounts/a/plants/plant-1/photo-1.webp',
+      imageCloudDirty: true,
+    })
+
+    const record = buildPlantRecord({
+      values: FORM,
+      previous,
+      now: NOW_ISO,
+      imageOptimized: true,
+    })
+
+    expect(record.cloudSyncId).toBe('plant-1')
+    expect(record.photoKeys).toBeUndefined()
+    expect(record.imageCloudKey).toBeUndefined()
+    expect(record.imageCloudDirty).toBeUndefined()
+    expect(record.photoUpload).toBeUndefined()
+  })
 })

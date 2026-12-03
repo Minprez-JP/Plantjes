@@ -5,24 +5,42 @@
  *
  * `connect-src` stays same-origin by default. When a Plantjes API base is
  * configured, its origin is added explicitly so login/sync can reach the API
- * without opening connect-src broadly.
+ * without opening connect-src broadly. Photo upload and delivery origins are
+ * honoured only alongside a configured API origin, so a stray environment
+ * value cannot widen the policy on its own.
  */
-export function buildContentSecurityPolicy(apiBase = ''): string {
-  let connectSrc = "'self'"
-  if (apiBase) {
-    try {
-      const origin = new URL(apiBase).origin
-      if (origin && origin !== 'null') connectSrc = `'self' ${origin}`
-    } catch {
-      // Ignore invalid config; keep same-origin default.
-    }
+export interface PhotoCspOrigins {
+  uploadOrigin?: string
+  cdnOrigin?: string
+}
+
+function readOrigin(value: string | undefined): string {
+  if (!value) return ''
+  try {
+    const origin = new URL(value).origin
+    return origin && origin !== 'null' ? origin : ''
+  } catch {
+    return ''
   }
+}
+
+export function buildContentSecurityPolicy(apiBase = '', photos: PhotoCspOrigins = {}): string {
+  const apiOrigin = readOrigin(apiBase)
+  const photoUploadOrigin = apiOrigin ? readOrigin(photos.uploadOrigin) : ''
+  const photoCdnOrigin = apiOrigin ? readOrigin(photos.cdnOrigin) : ''
+
+  const connectSrc = ["'self'", apiOrigin, photoUploadOrigin, photoCdnOrigin]
+    .filter(Boolean)
+    .join(' ')
+  const imgSrc = ["'self'", 'data:', 'blob:', photoCdnOrigin]
+    .filter(Boolean)
+    .join(' ')
 
   return [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self'",
-    "img-src 'self' data: blob:",
+    `img-src ${imgSrc}`,
     "font-src 'self'",
     `connect-src ${connectSrc}`,
     "object-src 'none'",
