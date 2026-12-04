@@ -1,6 +1,6 @@
 # Plantjes mobile APK release
 
-Status: **M1 go — v1.4.0 Android cloud pilot pre-release published; manual device validation pending** (last updated 2026-12-01)
+Status: **M1 go — v1.4.0 Android cloud pilot pre-release published; manual device validation pending** (last updated 2026-12-04)
 
 This is the canonical entry point for the local-run Android APK work. The shared React/Vite application lives on the protected `main` branch. The Capacitor `android/` scaffold is merged on `main` through #81/#34. Mobile work is done on short-lived topic branches and merged into `main`.
 
@@ -19,6 +19,11 @@ This is the canonical entry point for the local-run Android APK work. The shared
 - Legacy branches: `archive/v2-mobile` and `archive/mobile-branch` are retained for history but are **not** active baselines. `archive/*` is read-only and delete-protected; fork the repository if you need to work on archived history.
 
 > M1 gate decision: **GO (engineering feasibility)**, recorded in #48 on 2026-11-23. The v1.2.0–v1.2.3 and v1.4.0 Android pre-releases are published. The scaffold merged into `main` via #81 on 2026-11-23. Rolling `v1.2` and `v1.4` tags point to their release lines; immutable per-release tags remain unchanged.
+
+## Platform baseline
+
+- Capacitor 9 (`@capacitor/*` 9.0.0) with AGP 9.4.1, Gradle 9.8.2, compile/target API 37 and a minimum of Android 8.0 (API 26).
+- The published v1.4.0 APK predates this upgrade. Rebuild and repeat the device matrix on the Capacitor 9 baseline before treating it as released.
 
 ## Canonical documents
 

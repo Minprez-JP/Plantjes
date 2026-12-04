@@ -25,24 +25,24 @@
     "security:check": "npm audit --audit-level=high --omit=dev && npm run security:reports && npm test && npm run build && npm run verify:mobile-shell && npm run verify:no-egress"
   },
   "dependencies": {
-    "@capacitor/camera": "8.2.7",
-    "@capacitor/core": "8.6.3",
-    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/camera": "9.0.0",
+    "@capacitor/core": "9.0.0",
+    "@capacitor/filesystem": "9.0.0",
     "dexie": "^4.4.7",
     "lucide-react": "^1.83.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "overrides": {
-    "tar": "8.1.0"
+    "tar": "8.1.2"
   },
   "devDependencies": {
     "@babel/core": "8.1.4",
     "@babel/eslint-parser": "8.1.2",
     "@babel/preset-react": "8.0.1",
     "@babel/preset-typescript": "8.0.7",
-    "@capacitor/android": "8.6.3",
-    "@capacitor/cli": "8.6.3",
+    "@capacitor/android": "9.0.0",
+    "@capacitor/cli": "9.0.0",
     "@cyclonedx/cyclonedx-npm": "7.0.1",
     "@microsoft/eslint-formatter-sarif": "3.1.0",
     "@testing-library/react": "^16.3.3",

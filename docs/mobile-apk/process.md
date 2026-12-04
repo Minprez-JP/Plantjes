@@ -94,6 +94,8 @@ Capacitor config requirements:
 - No `server.url`; the app loads `dist` from the local WebView origin.
 - The Android platform project is committed on `main`.
 - Dependency versions are pinned in `package.json` and `package-lock.json`.
+- Capacitor 9 is the native baseline: AGP 9.4.1, Gradle 9.8.2, API 37 and a minimum of Android 8.0 (API 26).
+- The `tar` override keeps Capacitor CLI's transitive copy on patched `8.1.2`. The CLI still declares `tar ^7.5.3`, and the 7.x line has open advisories; remove the override only when the CLI itself moves to a patched release.
 
 ## Verification gates
 

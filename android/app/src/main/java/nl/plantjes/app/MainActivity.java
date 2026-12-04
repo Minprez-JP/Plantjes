@@ -2,6 +2,7 @@ package nl.plantjes.app;
 
 import android.os.Bundle;
 
+import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 
 import com.getcapacitor.BridgeActivity;
@@ -10,8 +11,9 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
 
-        // Capacitor 8 has no built-in hardware back handler. Ask the web shell
+        // Capacitor has no built-in hardware back handler. Ask the web shell
         // first so it can close a dialog, menu or screen before the app exits.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
