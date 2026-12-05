@@ -78,7 +78,7 @@ Rule: platform-specific behaviour stays in `android/`/`ios/`. No third-party egr
 npm ci
 npm test
 npm run mobile:build        # local-only Android build in dist/, then cap sync
-npm run mobile:cloud-build  # opt-in: requires VITE_PLANTJES_API_BASE, then cap sync
+npm run mobile:build        # includes configured Plantjes cloud endpoints when present
 npm run open:android        # opens the native Android project
 ```
 

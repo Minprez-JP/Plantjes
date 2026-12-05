@@ -1,4 +1,6 @@
-import { plantDatabase, type CloudOutboxChange, type CloudSyncSnapshot, type Plant } from '../db'
+import { plantDatabase, type CloudOutboxChange, type CloudSyncSnapshot, type Plant, type PlantLocation } from '../db'
+import { downloadPlantjesBackup } from './backup'
+import { normalizeLocationName, sortLocations } from './locations'
 import { apiRequest, type CloudSession } from './cloudAuth'
 import { downloadPlantPhoto, isCloudPhotoConfigured, uploadPlantPhoto } from './cloudPhotos'
 
@@ -403,6 +405,92 @@ async function hydrateRemotePhotos(session: CloudSession): Promise<void> {
     } catch {
       // Retry on the next sync; the synced metadata remains intact.
     }
+  }
+}
+
+function backupFileName(date: Date): string {
+  const stamp = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
+  return `plantjes-backup-before-cloud-login-${stamp}.plantjes`
+}
+
+function pad(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+
+
+function locationsFromPlants(plants: readonly Plant[]): PlantLocation[] {
+  const names = new Map<string, string>()
+  for (const plant of plants) {
+    const { name, normalizedName } = normalizeLocationName(plant.location)
+    if (normalizedName && !names.has(normalizedName)) names.set(normalizedName, name)
+  }
+  return sortLocations([...names].map(([normalizedName, name]) => ({ name, normalizedName })))
+}
+
+/**
+ * First login for an account on this device: the cloud is authoritative.
+ * Before replacing local data, export the current local journal as a safety
+ * backup. Then replace local plants/locations/outbox/sync state with a full
+ * cloud snapshot for this account.
+ */
+export async function adoptCloudSnapshot(session: CloudSession): Promise<void> {
+  const accountId = accountKey(session)
+  const existing = await loadSnapshot(accountId)
+  if (existing) return
+
+  const [localPlants, localLocations] = await Promise.all([
+    plantDatabase.plants.toArray(),
+    plantDatabase.locations.toArray(),
+  ])
+  const hadLocalData = localPlants.length > 0 || localLocations.length > 0
+  if (hadLocalData) {
+    // Export before any destructive change. If the backup cannot be created,
+    // do not overwrite the local journal.
+    await downloadPlantjesBackup(localPlants, localLocations, backupFileName(new Date()))
+  }
+
+  await plantDatabase.outbox.where('accountId').equals(accountId).delete()
+  await plantDatabase.syncState.where('accountId').equals(accountId).delete()
+  await plantDatabase.transaction('rw', plantDatabase.plants, plantDatabase.locations, async () => {
+    await plantDatabase.plants.clear()
+    await plantDatabase.locations.clear()
+  })
+
+  const snapshot: CloudSyncSnapshot = {
+    key: snapshotKey(accountId),
+    accountId,
+    cursor: '',
+    updatedAt: Date.now(),
+    items: {},
+  }
+  await plantDatabase.syncState.put(snapshot)
+
+  try {
+    await pullRemote(session, snapshot)
+    await hydrateRemotePhotos(session)
+  } catch (err) {
+    // Restore local data if the cloud pull fails after the destructive replace.
+    // The safety backup was already downloaded when local data existed.
+    await plantDatabase.transaction('rw', plantDatabase.plants, plantDatabase.locations, async () => {
+      await plantDatabase.plants.clear()
+      await plantDatabase.locations.clear()
+      if (localLocations.length) {
+        await plantDatabase.locations.bulkAdd(localLocations.map(({ id: _id, ...rest }) => rest))
+      }
+      if (localPlants.length) {
+        await plantDatabase.plants.bulkAdd(localPlants.map(({ id: _id, ...rest }) => rest))
+      }
+    })
+    await plantDatabase.syncState.where('accountId').equals(accountId).delete().catch(() => { /* restore local data first */ })
+    throw err
+  }
+
+  const plants = await plantDatabase.plants.toArray()
+  const locations = locationsFromPlants(plants)
+  if (locations.length) {
+    await plantDatabase.locations.clear()
+    await plantDatabase.locations.bulkAdd(locations)
   }
 }
 

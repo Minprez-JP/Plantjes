@@ -1,7 +1,7 @@
 {
   "name": "plantjes",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.4.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,6 @@
     "test": "vitest run",
     "mobile:sync": "cap sync android",
     "mobile:build": "npm run build -- --mode mobile && npm run mobile:sync",
-    "mobile:cloud-build": "npm run build -- --mode mobile-cloud && npm run mobile:sync",
     "mobile:open": "cap open android",
     "lint:security": "eslint src --max-warnings=0",
     "security:reports": "node scripts/security-reports.mjs",

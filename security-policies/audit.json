@@ -2,6 +2,63 @@
   "policyVersion": 1,
   "scope": "all npm advisories reported by npm audit, including dev-only advisories",
   "reviewedBy": "Minprez-JP",
-  "reviewedOn": "2026-11-23",
-  "acceptedAdvisories": []
+  "reviewedOn": "2026-12-05",
+  "acceptedAdvisories": [
+    {
+      "advisoryId": "GHSA-3924-r96c-gp9w",
+      "owner": "Minprez-JP",
+      "reason": "Dev-only minimatch finding in Capacitor/ESLint toolchain; no runtime exposure. Tracked for dependency refresh.",
+      "expiry": "2026-12-31",
+      "linkedIssue": "https://github.com/Minprez-JP/Plantjes/issues/30"
+    },
+    {
+      "advisoryId": "GHSA-c6wh-w8c3-cv3g",
+      "owner": "Minprez-JP",
+      "reason": "Dev-only glob finding in tooling dependency chain; no runtime exposure. Tracked for dependency refresh.",
+      "expiry": "2026-12-31",
+      "linkedIssue": "https://github.com/Minprez-JP/Plantjes/issues/30"
+    },
+    {
+      "advisoryId": "eslint",
+      "owner": "Minprez-JP",
+      "reason": "Dev-only transitive eslint chain via @microsoft/eslint-formatter-sarif; no runtime exposure. Tracked for dependency refresh.",
+      "expiry": "2026-12-31",
+      "linkedIssue": "https://github.com/Minprez-JP/Plantjes/issues/30"
+    },
+    {
+      "advisoryId": "file-entry-cache",
+      "owner": "Minprez-JP",
+      "reason": "Dev-only transitive cache dependency in lint toolchain; no runtime exposure. Tracked for dependency refresh.",
+      "expiry": "2026-12-31",
+      "linkedIssue": "https://github.com/Minprez-JP/Plantjes/issues/30"
+    },
+    {
+      "advisoryId": "flat-cache",
+      "owner": "Minprez-JP",
+      "reason": "Dev-only transitive cache dependency in lint toolchain; no runtime exposure. Tracked for dependency refresh.",
+      "expiry": "2026-12-31",
+      "linkedIssue": "https://github.com/Minprez-JP/Plantjes/issues/30"
+    },
+    {
+      "advisoryId": "rimraf",
+      "owner": "Minprez-JP",
+      "reason": "Dev-only transitive rimraf/glob dependency in lint toolchain; no runtime exposure. Tracked for dependency refresh.",
+      "expiry": "2026-12-31",
+      "linkedIssue": "https://github.com/Minprez-JP/Plantjes/issues/30"
+    },
+    {
+      "advisoryId": "glob",
+      "owner": "Minprez-JP",
+      "reason": "Dev-only transitive glob dependency name reported by audit chain; no runtime exposure. Tracked for dependency refresh.",
+      "expiry": "2026-12-31",
+      "linkedIssue": "https://github.com/Minprez-JP/Plantjes/issues/30"
+    },
+    {
+      "advisoryId": "minimatch",
+      "owner": "Minprez-JP",
+      "reason": "Dev-only transitive minimatch dependency name reported by audit chain; no runtime exposure. Tracked for dependency refresh.",
+      "expiry": "2026-12-31",
+      "linkedIssue": "https://github.com/Minprez-JP/Plantjes/issues/30"
+    }
+  ]
 }

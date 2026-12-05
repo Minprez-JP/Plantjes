@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { plantDatabase, type Plant, type PlantLocation } from '../db'
 import { optimizeImageBlob } from '../image'
-import { buildPlantjesDocument, type ParsedPlantjesSuccess } from '../lib/backup'
+import { downloadPlantjesBackup, type ParsedPlantjesSuccess } from '../lib/backup'
 import { sortLocations, validateLocationName } from '../lib/locations'
 import { parseNote } from '../lib/notes'
 import { buildPlantRecord } from '../lib/plantRecord'
@@ -320,24 +320,7 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
     setExportError('')
 
     try {
-      const backup = await buildPlantjesDocument(plants, locations)
-      const blob = new Blob([JSON.stringify(backup, null, 2)], {
-        type: 'application/json',
-      })
-      const url = URL.createObjectURL(blob)
-
-      try {
-        const anchor = window.document.createElement('a')
-        anchor.href = url
-        anchor.download = fileName
-        anchor.rel = 'noopener'
-        window.document.body.append(anchor)
-        anchor.click()
-        anchor.remove()
-      } finally {
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-      }
-
+      await downloadPlantjesBackup(plants, locations, fileName)
       setExportOpen(false)
       return true
     } catch {

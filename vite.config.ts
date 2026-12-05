@@ -28,18 +28,12 @@ function securityMeta(
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const mobileBuild = mode === 'mobile' || mode === 'mobile-cloud'
-  const mobileCloudBuild = mode === 'mobile-cloud'
-  const localOnly = mobileBuild && !mobileCloudBuild
-  const apiBase = localOnly ? '' : env.VITE_PLANTJES_API_BASE ?? ''
-  const photoUploadOrigin = localOnly ? '' : env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN ?? ''
-  const photoCdnOrigin = localOnly ? '' : env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN ?? ''
-  const localOnlyEnv = {
-    'import.meta.env.VITE_PLANTJES_API_BASE': JSON.stringify(''),
-    'import.meta.env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN': JSON.stringify(''),
-    'import.meta.env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN': JSON.stringify(''),
-  }
+  const apiBase = env.VITE_PLANTJES_API_BASE ?? ''
+  const photoUploadOrigin = env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN ?? ''
+  const photoCdnOrigin = env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN ?? ''
   return {
-    define: localOnly ? localOnlyEnv : undefined,
+    // Mobile builds always include the configured Plantjes cloud origins.
+    define: undefined,
     plugins: [react(), securityMeta(apiBase, photoUploadOrigin, photoCdnOrigin)],
     build: {
       sourcemap: false,

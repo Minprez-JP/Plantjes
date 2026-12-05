@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => {
   const state = {
     plants: [] as Array<Record<string, unknown>>,
+    locations: [] as Array<Record<string, unknown>>,
     snapshots: new Map<string, Record<string, unknown>>(),
     outbox: [] as Array<Record<string, unknown>>,
     nextId: 1,
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => {
     uploadPlantPhoto: vi.fn(),
     downloadPlantPhoto: vi.fn(),
   }
+  const downloadPlantjesBackup = vi.fn(async () => {})
   const plantDatabase = {
     plants: {
       toArray: vi.fn(async () => state.plants.map((plant) => ({ ...plant }))),
@@ -20,6 +22,7 @@ const mocks = vi.hoisted(() => {
         const plant = state.plants.find((row) => row.id === id)
         return plant ? { ...plant } : undefined
       }),
+      count: vi.fn(async () => state.plants.length),
       update: vi.fn(async (id: number, patch: Record<string, unknown> | ((plant: Record<string, unknown>) => void)) => {
         const plant = state.plants.find((row) => row.id === id)
         if (plant) {
@@ -33,8 +36,20 @@ const mocks = vi.hoisted(() => {
         state.plants.push({ ...plant, id })
         return id
       }),
+      clear: vi.fn(async () => { state.plants = [] }),
+      bulkAdd: vi.fn(async (items: Array<Record<string, unknown>>) => {
+        for (const item of items) { const id = state.nextId++; state.plants.push({ ...item, id }) }
+      }),
       delete: vi.fn(async (id: number) => {
         state.plants = state.plants.filter((plant) => plant.id !== id)
+      }),
+    },
+    locations: {
+      toArray: vi.fn(async () => state.locations.map((location) => ({ ...location }))),
+      count: vi.fn(async () => state.locations.length),
+      clear: vi.fn(async () => { state.locations = [] }),
+      bulkAdd: vi.fn(async (items: Array<Record<string, unknown>>) => {
+        for (const item of items) { const id = state.nextId++; state.locations.push({ ...item, id }) }
       }),
     },
     syncState: {
@@ -70,15 +85,21 @@ const mocks = vi.hoisted(() => {
         state.outbox = state.outbox.filter((change) => !ids.includes(Number(change.id)))
       }),
     },
+    transaction: vi.fn(async (_mode: string, ...args: unknown[]) => {
+      const fn = args[args.length - 1] as () => Promise<unknown>
+      return fn()
+    }),
   }
-  return { state, apiRequest, photos, plantDatabase }
+  return { state, apiRequest, photos, plantDatabase, downloadPlantjesBackup }
 })
 
 vi.mock('../../db', () => ({ plantDatabase: mocks.plantDatabase }))
 vi.mock('../cloudAuth', () => ({ apiRequest: mocks.apiRequest }))
 vi.mock('../cloudPhotos', () => mocks.photos)
+vi.mock('../backup', () => ({ downloadPlantjesBackup: mocks.downloadPlantjesBackup, defaultBackupName: () => 'backup.plantjes' }))
+vi.mock('../locations', () => ({ normalizeLocationName: (raw: string) => { const name = String(raw ?? '').trim(); return { name, normalizedName: name.toLowerCase() } }, sortLocations: (items: unknown[]) => items }))
 
-import { syncCloud } from '../cloudSync'
+import { adoptCloudSnapshot, syncCloud } from '../cloudSync'
 import type { CloudSession } from '../cloudAuth'
 
 const session: CloudSession = {
@@ -117,6 +138,7 @@ function seedSnapshot(cursor: string) {
 
 function reset() {
   mocks.state.plants = []
+  mocks.state.locations = []
   mocks.state.snapshots.clear()
   mocks.state.outbox = []
   mocks.state.nextId = 1
@@ -124,6 +146,7 @@ function reset() {
   mocks.photos.isCloudPhotoConfigured.mockReset().mockReturnValue(false)
   mocks.photos.uploadPlantPhoto.mockReset()
   mocks.photos.downloadPlantPhoto.mockReset()
+  mocks.downloadPlantjesBackup.mockReset().mockResolvedValue(undefined)
 }
 
 afterEach(reset)
@@ -415,4 +438,75 @@ describe('cloud sync', () => {
     expect(mocks.state.plants[0].imageBlob).toBe(blob)
     expect(mocks.state.plants[0].imageCloudKey).toBe(photoKey)
   })
+
+  it('adopts cloud as authoritative on first login and backs up local data before replacing it', async () => {
+    mocks.state.plants.push({ ...localPlant, id: 1, name: 'Local only' })
+    mocks.state.locations.push({ id: 1, name: 'Living room', normalizedName: 'living room' })
+    mocks.state.outbox.push({ id: 9, accountId: 'account-1', entityType: 'plant', syncId: 'x', body: { name: 'Local only' } })
+
+    mocks.apiRequest.mockResolvedValue({
+      changes: [{
+        entityType: 'plant',
+        syncId: 'remote-1',
+        body: { ...localPlant, name: 'Remote plant', location: 'Balcony' },
+        fieldRevisions: { name: 1 },
+        serverRevision: 1,
+        deletedAt: null,
+      }],
+      nextCursor: '',
+      hasMore: false,
+    })
+
+    await adoptCloudSnapshot(session)
+
+    expect(mocks.downloadPlantjesBackup).toHaveBeenCalledTimes(1)
+    const calls = mocks.downloadPlantjesBackup.mock.calls as unknown[][]
+    const backupPlants = (calls[0]?.[0] ?? []) as Array<{ name: string }>
+    expect(backupPlants[0]?.name).toBe('Local only')
+    expect(mocks.state.outbox).toHaveLength(0)
+    expect(mocks.state.plants).toHaveLength(1)
+    expect(mocks.state.plants[0].name).toBe('Remote plant')
+    expect(mocks.state.plants[0].cloudSyncId).toBe('remote-1')
+    expect(mocks.state.locations[0].name).toBe('Balcony')
+    expect(mocks.state.snapshots.get('account-1:plants:v1')).toBeTruthy()
+  })
+
+  it('keeps local data when first-login backup fails', async () => {
+    mocks.state.plants.push({ ...localPlant, id: 1, name: 'Local only' })
+    mocks.downloadPlantjesBackup.mockRejectedValueOnce(new Error('download failed'))
+
+    await expect(adoptCloudSnapshot(session)).rejects.toThrow('download failed')
+
+    expect(mocks.state.plants).toHaveLength(1)
+    expect(mocks.state.plants[0].name).toBe('Local only')
+    expect(mocks.apiRequest).not.toHaveBeenCalled()
+  })
+
+  it('does not adopt again when an account snapshot already exists', async () => {
+    mocks.state.plants.push({ ...localPlant, id: 1, name: 'Local only' })
+    seedSnapshot('existing-cursor')
+
+    await adoptCloudSnapshot(session)
+
+    expect(mocks.downloadPlantjesBackup).not.toHaveBeenCalled()
+    expect(mocks.apiRequest).not.toHaveBeenCalled()
+    expect(mocks.state.plants[0].name).toBe('Local only')
+  })
+
+
+  it('replaces local data with empty cloud state on first login when cloud has no plants', async () => {
+    mocks.state.plants.push({ ...localPlant, id: 1, name: 'Local only' })
+    mocks.state.locations.push({ id: 1, name: 'Living room', normalizedName: 'living room' })
+    mocks.apiRequest.mockResolvedValue({ changes: [], nextCursor: '', hasMore: false })
+
+    await adoptCloudSnapshot(session)
+
+    expect(mocks.downloadPlantjesBackup).toHaveBeenCalledTimes(1)
+    expect(mocks.state.plants).toHaveLength(0)
+    expect(mocks.state.locations).toHaveLength(0)
+    const snapshot = mocks.state.snapshots.get('account-1:plants:v1') as { items: Record<string, unknown> } | undefined
+    expect(snapshot).toBeTruthy()
+    expect(Object.keys(snapshot?.items ?? {})).toHaveLength(0)
+  })
+
 })

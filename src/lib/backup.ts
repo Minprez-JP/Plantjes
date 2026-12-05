@@ -151,6 +151,31 @@ export function defaultBackupName(date = new Date()) {
   return `plantjes-backup-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
+/** Builds and downloads a `.plantjes` backup using the browser download flow. */
+export async function downloadPlantjesBackup(
+  plants: readonly Plant[],
+  locations: readonly PlantLocation[],
+  fileName: string,
+): Promise<void> {
+  const backup = await buildPlantjesDocument(plants, locations)
+  const blob = new Blob([JSON.stringify(backup, null, 2)], {
+    type: 'application/json',
+  })
+  const url = URL.createObjectURL(blob)
+
+  try {
+    const anchor = window.document.createElement('a')
+    anchor.href = url
+    anchor.download = fileName
+    anchor.rel = 'noopener'
+    window.document.body.append(anchor)
+    anchor.click()
+    anchor.remove()
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+}
+
 const UNSAFE_FILENAME = /[\\/:*?"<>|\u0000-\u001f\u007f]/
 const RESERVED_FILENAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
 

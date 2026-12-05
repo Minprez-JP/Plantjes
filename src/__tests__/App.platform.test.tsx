@@ -264,10 +264,10 @@ describe('App platform shell', () => {
     const nav = screen.getByRole('navigation', { name: /main navigation/i })
     fireEvent.click(within(nav).getByRole('button', { name: /account/i }))
 
-    expect(screen.getByText(/optionally log in when cloud sync is available/i)).toBeTruthy()
+    expect(screen.getByText(/optionally log in to sync supported plant fields and photos across devices/i)).toBeTruthy()
     const loginButton = screen.getByRole('button', { name: /^log in$/i })
     expect(loginButton.hasAttribute('disabled')).toBe(true)
-    expect(screen.getByText(/cloud login is not configured in this build/i)).toBeTruthy()
+    expect(screen.getByText(/cloud sync is not configured for this app build/i)).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: /import backup/i }))
     fireEvent.click(screen.getByRole('button', { name: /export backup/i }))

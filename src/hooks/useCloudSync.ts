@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CloudSession } from '../lib/cloudAuth'
-import { syncCloud } from '../lib/cloudSync'
+import { adoptCloudSnapshot, syncCloud } from '../lib/cloudSync'
 import type { PlantRow } from '../types'
 
 export interface CloudSyncStatus {
@@ -63,7 +63,14 @@ export function useCloudSync(
 
       const request: Promise<SyncRunResult> = (async () => {
         const currentSession = await ensureSession()
-        return currentSession ? syncCloud(currentSession) : null
+        if (!currentSession) return null
+        await adoptCloudSnapshot(currentSession)
+        try {
+          await onSynced?.()
+        } catch {
+          // A refresh failure must not turn a successful sync into an error.
+        }
+        return syncCloud(currentSession)
       })()
       inFlight.current = request
 
