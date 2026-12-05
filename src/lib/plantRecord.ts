@@ -54,6 +54,10 @@ export function buildPlantRecord({
   imageBlob,
   imageOptimized,
 }: BuildPlantRecordInput): Plant {
+  const imageUnchanged = imageBlob !== undefined && imageBlob === previous?.imageBlob
+  const imageRemoved = imageBlob === undefined
+  const imageReplaced = !imageUnchanged && !imageRemoved
+
   return {
     ...values,
     // Notes live in their own dialog, so the plant form no longer carries them.
@@ -61,6 +65,13 @@ export function buildPlantRecord({
     ...resolveFeedingFields(values, previous, now),
     imageBlob,
     imageOptimized: imageBlob ? imageOptimized : false,
+    // Keep the old cloud key while a replacement uploads so other devices keep
+    // showing a photo. A removed photo drops the reference immediately.
+    photoKeys: imageRemoved ? undefined : previous?.photoKeys,
+    imageCloudKey: imageRemoved ? undefined : previous?.imageCloudKey,
+    imageCloudDirty: imageRemoved ? undefined : imageReplaced ? true : previous?.imageCloudDirty,
+    photoUpload: imageUnchanged ? previous?.photoUpload : undefined,
+    cloudSyncId: previous?.cloudSyncId,
     winterHardy: isWinterHardy(values.minTemperature),
     id: previous?.id,
     lastWateredAt: previous?.lastWateredAt ?? now,

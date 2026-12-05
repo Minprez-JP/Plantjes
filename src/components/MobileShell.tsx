@@ -650,7 +650,7 @@ function MobileAccountScreen({
       <header className="mobile-screen-heading">
         <p className="mobile-eyebrow">ACCOUNT</p>
         <h1>Your account</h1>
-        <p>{signedIn ? 'Supported plant fields sync with your account. Photos remain on this device.' : 'Plantjes is local-first. You can optionally log in when cloud sync is available.'}</p>
+        <p>{signedIn ? 'Supported plant fields and photos sync with your account.' : 'Plantjes is local-first. You can optionally log in to sync supported plant fields and photos across devices.'}</p>
       </header>
 
       <div className="mobile-account-card">
@@ -680,14 +680,14 @@ function MobileAccountScreen({
             onSubmit={(event) => {
               event.preventDefault()
               setLocalError('')
-              if (!cloudConfigured) { setLocalError('Cloud login is not configured in this build.'); return }
+              if (!cloudConfigured) { setLocalError('Cloud sync is not configured for this app build.'); return }
               void onLogin(accountName, password).then((ok) => { if (ok) { setPassword(''); setLocalError('') } })
             }}
           >
             <label className="mobile-filter-field"><span>Account name</span><input type="text" autoComplete="username" value={accountName} onChange={(e) => setAccountName(e.target.value)} disabled={cloudBusy} /></label>
             <label className="mobile-filter-field"><span>Password</span><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={cloudBusy} /></label>
             {(localError || cloudError) && <p className="mobile-account-footnote" role="alert">{localError || cloudError}</p>}
-            {!cloudConfigured && <p className="mobile-account-footnote">Cloud login is not configured in this build.</p>}
+            {!cloudConfigured && <p className="mobile-account-footnote">Cloud sync is not configured for this app build.</p>}
             <div className="mobile-account-actions">
               <button type="submit" className="mobile-account-action is-primary" disabled={!canLogin}>
                 {cloudBusy ? 'Signing in…' : 'Log in'}

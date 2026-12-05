@@ -1,12 +1,15 @@
-import { plantDatabase, type CloudOutboxChange, type CloudSyncSnapshot, type Plant } from '../db'
+import { plantDatabase, type CloudOutboxChange, type CloudSyncSnapshot, type Plant, type PlantLocation } from '../db'
+import { downloadPlantjesBackup } from './backup'
+import { normalizeLocationName, sortLocations } from './locations'
 import { apiRequest, type CloudSession } from './cloudAuth'
+import { downloadPlantPhoto, isCloudPhotoConfigured, uploadPlantPhoto } from './cloudPhotos'
 
 const SYNC_FIELDS = [
   'name', 'species', 'environment', 'location', 'light', 'waterEveryDays', 'lastWateredAt',
   'fertilizerType', 'fertilizeEveryDays', 'lastFertilizedAt', 'minTemperature', 'maxTemperature',
   'winterHardy', 'draftSensitive', 'minHumidity', 'maxHumidity', 'notes', 'createdAt',
   'edibility', 'toxicity', 'origin', 'soilDrainage', 'soilComposition', 'soilPh',
-  'pruningTime', 'expectedHeightCm', 'heightAfterPruningCm', 'pruningNotes',
+  'pruningTime', 'expectedHeightCm', 'heightAfterPruningCm', 'pruningNotes', 'photoKeys',
 ] as const
 
 interface RemoteChange {
@@ -110,7 +113,13 @@ async function ensureOutbox(accountId: string): Promise<CloudOutboxChange[]> {
     const changedRevisions: Record<string, number> = {}
 
     for (const field of SYNC_FIELDS) {
-      const value = fields[field]
+      // An absent photoKeys means "no photos", which must update the server
+      // after the last photo is removed. Other absent optional fields stay
+      // absent so clearing them remains a local-only change.
+      const removedPhotoKeys = previous?.fields.photoKeys !== undefined
+      const value = field === 'photoKeys'
+        ? fields[field] ?? (removedPhotoKeys ? [] : undefined)
+        : fields[field]
       if (value === undefined) continue
       const currentRevision = previous?.revisions[field] ?? 0
       if (!previous || !sameValue(previous.fields[field], value)) {
@@ -151,9 +160,16 @@ async function ensureOutbox(accountId: string): Promise<CloudOutboxChange[]> {
   return plantDatabase.outbox.where('accountId').equals(accountId).toArray()
 }
 
+function readPhotoKeys(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const keys = value.filter((key): key is string => typeof key === 'string' && key.length > 0)
+  return keys.length ? keys : undefined
+}
+
 function defaultPlant(remote: Record<string, unknown>): Plant {
   const text = (key: string, fallback = '') => typeof remote[key] === 'string' ? remote[key] as string : fallback
   return {
+    photoKeys: readPhotoKeys(remote.photoKeys),
     name: text('name', 'Imported plant'),
     species: text('species'),
     environment: text('environment', 'Indoor') as Plant['environment'],
@@ -205,19 +221,33 @@ async function pullRemote(session: CloudSession, snapshot: CloudSyncSnapshot): P
         bySyncId.set(syncId, local)
       }
 
-      const update: Record<string, unknown> = {}
+      const update: Partial<Plant> = {}
       for (const [field, value] of Object.entries(body)) {
         const remoteRevision = revisions[field]
         const localRevision = current.revisions[field] ?? 0
         if (typeof remoteRevision !== 'number' || remoteRevision < localRevision) continue
         if (remoteRevision === localRevision && sameValue(current.fields[field], value)) continue
         if (!(SYNC_FIELDS as readonly string[]).includes(field)) continue
-        update[field] = value
+        Object.assign(update, { [field]: value })
         current.fields[field] = value
         current.revisions[field] = remoteRevision
       }
       if (Object.keys(update).length && local.id !== undefined) {
-        await plantDatabase.plants.update(local.id, update)
+        const photoRemoved = Array.isArray(update.photoKeys) && update.photoKeys.length === 0
+        if (photoRemoved) {
+          await plantDatabase.plants.update(local.id, (stored) => {
+            // A local replacement that has not uploaded yet wins over a remote
+            // removal; its own sync will publish the new key.
+            if (stored.imageCloudDirty) return
+            Object.assign(stored, update)
+            delete stored.imageBlob
+            delete stored.imageOptimized
+            delete stored.imageCloudKey
+            delete stored.photoUpload
+          })
+        } else {
+          await plantDatabase.plants.update(local.id, update)
+        }
       }
       current.deletedAt = null
       items[syncId] = current
@@ -267,8 +297,13 @@ async function saveAcceptedChanges(accountId: string, changes: CloudOutboxChange
   await plantDatabase.syncState.put({ ...snapshot, items, updatedAt: Date.now() })
 }
 
-export async function syncCloud(session: CloudSession): Promise<SyncResult> {
-  const accountId = accountKey(session)
+interface PushResult {
+  conflicts: number
+  rejected: number
+  stopped: boolean
+}
+
+async function pushQueued(session: CloudSession, accountId: string): Promise<PushResult> {
   let queued = await ensureOutbox(accountId)
   let rejected = 0
   let conflicts = 0
@@ -309,16 +344,182 @@ export async function syncCloud(session: CloudSession): Promise<SyncResult> {
 
     // Do not pull while a rejected local change remains unresolved; remote data
     // could otherwise overwrite a local edit that the server did not accept.
-    if (batchRejected.length) return { syncedAt: Date.now(), conflicts, rejected }
+    if (batchRejected.length) return { conflicts, rejected, stopped: true }
 
     queued = await plantDatabase.outbox.where('accountId').equals(accountId).toArray()
     if (!queued.length) queued = await ensureOutbox(accountId)
   }
 
+  return { conflicts, rejected, stopped: false }
+}
+
+/**
+ * The presign endpoint requires the plant row to exist. Callers push plants
+ * first, so the plant and its cloudSyncId are guaranteed before this runs.
+ */
+async function uploadPendingPhotos(session: CloudSession): Promise<number> {
+  if (!isCloudPhotoConfigured()) return 0
+  const plants = await plantDatabase.plants.toArray()
+  let uploaded = 0
+
+  for (const plant of plants) {
+    // Photos saved before this feature have no cloud key and were never marked
+    // dirty, so treat an unkeyed local photo as pending when the plant has no
+    // remote photo. A remote key means another device is authoritative.
+    const needsUpload = plant.imageCloudDirty
+      || (!!plant.imageBlob && !plant.imageCloudKey && !plant.photoKeys?.length)
+    if (!needsUpload || !plant.imageBlob || plant.id === undefined || !plant.cloudSyncId) continue
+    try {
+      const upload = await uploadPlantPhoto(session, plant)
+      if (upload) uploaded += 1
+    } catch {
+      // Keep the dirty marker so the next sync retries. A failed photo must not
+      // block the plant fields, which have already been pushed.
+    }
+  }
+
+  return uploaded
+}
+
+async function hydrateRemotePhotos(session: CloudSession): Promise<void> {
+  if (!isCloudPhotoConfigured()) return
+  const plants = await plantDatabase.plants.toArray()
+
+  for (const plant of plants) {
+    const key = plant.photoKeys?.[0]
+    if (!key || plant.id === undefined || plant.imageCloudDirty) continue
+    if (plant.imageCloudKey === key && plant.imageBlob) continue
+
+    try {
+      const blob = await downloadPlantPhoto(session, key)
+      if (!blob) continue
+      // Do not overwrite a photo the user changed while the download was in
+      // flight. The next sync will upload that local image instead.
+      const current = await plantDatabase.plants.get(plant.id)
+      if (!current || current.imageCloudDirty || current.photoKeys?.[0] !== key) continue
+      await plantDatabase.plants.update(plant.id, {
+        imageBlob: blob,
+        imageOptimized: true,
+        imageCloudKey: key,
+      })
+    } catch {
+      // Retry on the next sync; the synced metadata remains intact.
+    }
+  }
+}
+
+function backupFileName(date: Date): string {
+  const stamp = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
+  return `plantjes-backup-before-cloud-login-${stamp}.plantjes`
+}
+
+function pad(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+
+
+function locationsFromPlants(plants: readonly Plant[]): PlantLocation[] {
+  const names = new Map<string, string>()
+  for (const plant of plants) {
+    const { name, normalizedName } = normalizeLocationName(plant.location)
+    if (normalizedName && !names.has(normalizedName)) names.set(normalizedName, name)
+  }
+  return sortLocations([...names].map(([normalizedName, name]) => ({ name, normalizedName })))
+}
+
+/**
+ * First login for an account on this device: the cloud is authoritative.
+ * Before replacing local data, export the current local journal as a safety
+ * backup. Then replace local plants/locations/outbox/sync state with a full
+ * cloud snapshot for this account.
+ */
+export async function adoptCloudSnapshot(session: CloudSession): Promise<void> {
+  const accountId = accountKey(session)
+  const existing = await loadSnapshot(accountId)
+  if (existing) return
+
+  const [localPlants, localLocations] = await Promise.all([
+    plantDatabase.plants.toArray(),
+    plantDatabase.locations.toArray(),
+  ])
+  const hadLocalData = localPlants.length > 0 || localLocations.length > 0
+  if (hadLocalData) {
+    // Export before any destructive change. If the backup cannot be created,
+    // do not overwrite the local journal.
+    await downloadPlantjesBackup(localPlants, localLocations, backupFileName(new Date()))
+  }
+
+  await plantDatabase.outbox.where('accountId').equals(accountId).delete()
+  await plantDatabase.syncState.where('accountId').equals(accountId).delete()
+  await plantDatabase.transaction('rw', plantDatabase.plants, plantDatabase.locations, async () => {
+    await plantDatabase.plants.clear()
+    await plantDatabase.locations.clear()
+  })
+
+  const snapshot: CloudSyncSnapshot = {
+    key: snapshotKey(accountId),
+    accountId,
+    cursor: '',
+    updatedAt: Date.now(),
+    items: {},
+  }
+  await plantDatabase.syncState.put(snapshot)
+
+  try {
+    await pullRemote(session, snapshot)
+    await hydrateRemotePhotos(session)
+  } catch (err) {
+    // Restore local data if the cloud pull fails after the destructive replace.
+    // The safety backup was already downloaded when local data existed.
+    await plantDatabase.transaction('rw', plantDatabase.plants, plantDatabase.locations, async () => {
+      await plantDatabase.plants.clear()
+      await plantDatabase.locations.clear()
+      if (localLocations.length) {
+        await plantDatabase.locations.bulkAdd(localLocations.map(({ id: _id, ...rest }) => rest))
+      }
+      if (localPlants.length) {
+        await plantDatabase.plants.bulkAdd(localPlants.map(({ id: _id, ...rest }) => rest))
+      }
+    })
+    await plantDatabase.syncState.where('accountId').equals(accountId).delete().catch(() => { /* restore local data first */ })
+    throw err
+  }
+
+  const plants = await plantDatabase.plants.toArray()
+  const locations = locationsFromPlants(plants)
+  if (locations.length) {
+    await plantDatabase.locations.clear()
+    await plantDatabase.locations.bulkAdd(locations)
+  }
+}
+
+export async function syncCloud(session: CloudSession): Promise<SyncResult> {
+  const accountId = accountKey(session)
+  const first = await pushQueued(session, accountId)
+  let conflicts = first.conflicts
+  let rejected = first.rejected
+  if (first.stopped) return { syncedAt: Date.now(), conflicts, rejected }
+
+  // A photo key is plant metadata, so upload after the plant exists and then
+  // run one more push to publish the new key.
+  if (isCloudPhotoConfigured()) {
+    const uploaded = await uploadPendingPhotos(session)
+    if (uploaded > 0) {
+      const second = await pushQueued(session, accountId)
+      conflicts += second.conflicts
+      rejected += second.rejected
+      if (second.stopped) return { syncedAt: Date.now(), conflicts, rejected }
+    }
+  }
+
   // The pull cursor is advanced only by GET /v1/sync. A push cursor represents
   // the server's newest revision and would skip changes from other devices.
   const snapshot = await loadSnapshot(accountId)
-  if (snapshot) await pullRemote(session, snapshot)
+  if (snapshot) {
+    await pullRemote(session, snapshot)
+    await hydrateRemotePhotos(session)
+  }
   return { syncedAt: Date.now(), conflicts, rejected }
 }
 

@@ -7,6 +7,7 @@ Prove and, if viable, deliver a locally installable Android APK for Plantjes tha
 ## Target
 
 - Android APK for sideload installation (unknown sources), not a Play Store listing in this initiative.
+- Android 8.0 (API 26) or newer. Capacitor 9 raised the minimum from API 24; the app compiles and targets API 37.
 - Offline-first: the packaged bundle, fonts, icons and fallback photography are local assets.
 - On-device IndexedDB/Dexie storage and `.plantjes` import/export remain the only persistence model.
 - Reference packaging approach: Capacitor with an Android WebView. Alternatives are compared at the M1 gate.

@@ -94,6 +94,11 @@ export interface ImageOptimizationOptions {
   quality?: number
   /** Skip images smaller than this many bytes without decoding them. */
   minBytes?: number
+  /**
+   * Always re-encode to this MIME type, even when the source is already small
+   * or uses a type the local journal would otherwise keep unchanged.
+   */
+  forceType?: string
 }
 
 /**
@@ -105,9 +110,9 @@ export interface ImageOptimizationOptions {
  * small, or re-encoding would not make it smaller.
  */
 export async function optimizeImageBlob(blob: Blob, options: ImageOptimizationOptions = {}): Promise<Blob> {
-  const { maxDimension = DEFAULT_MAX_DIMENSION, quality = DEFAULT_QUALITY, minBytes = 0 } = options
+  const { maxDimension = DEFAULT_MAX_DIMENSION, quality = DEFAULT_QUALITY, minBytes = 0, forceType } = options
 
-  if (!OPTIMIZABLE_TYPES.has(blob.type) || blob.size < minBytes) return blob
+  if (!forceType && (!OPTIMIZABLE_TYPES.has(blob.type) || blob.size < minBytes)) return blob
 
   let source: ImageBitmap | HTMLImageElement | undefined
 
@@ -119,15 +124,17 @@ export async function optimizeImageBlob(blob: Blob, options: ImageOptimizationOp
     const scale = Math.min(1, maxDimension / Math.max(width, height))
     const targetWidth = Math.max(1, Math.round(width * scale))
     const targetHeight = Math.max(1, Math.round(height * scale))
-    const outputType = getPreferredOutputType()
+    const outputType = forceType ?? getPreferredOutputType()
     const needsResize = scale < 1
     const likelyBenefits = blob.size > SKIP_REENCODE_BYTES || blob.type !== outputType
 
-    if (!needsResize && !likelyBenefits) return blob
+    if (!forceType && !needsResize && !likelyBenefits) return blob
 
     const optimized = await encodeImage(source, targetWidth, targetHeight, outputType, quality)
     if (!optimized) return blob
-    if (!needsResize && optimized.size >= blob.size) return blob
+    // A forced format normalises uploads to the cloud allowlist even when the
+    // re-encoded file is not smaller than the original.
+    if (!forceType && !needsResize && optimized.size >= blob.size) return blob
 
     return optimized
   } catch {

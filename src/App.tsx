@@ -60,13 +60,14 @@ function App() {
     openImport,
     closeImport,
     importJournal,
+    reloadPlants,
     waterPlant,
     waterPlants,
     fertilizePlant,
     removePlant,
   } = usePlantJournal()
   const cloud = useCloudAuth()
-  const cloudSync = useCloudSync(cloud.session, rows, cloud.ensureSession)
+  const cloudSync = useCloudSync(cloud.session, rows, cloud.ensureSession, true, reloadPlants)
   const [accountOpen, setAccountOpen] = useState(false)
 
   const backupLocationCount = useMemo(

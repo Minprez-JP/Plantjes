@@ -1,17 +1,18 @@
 # Cloud pilot manual test plan
 
-**Status:** Ready for the browser and Android plant-data pilot after the client/API changes are merged and deployed. Photos are explicitly excluded from this pilot.  
+**Status:** Ready for the browser and Android cloud pilot after the client/API changes are merged and deployed. Includes plant fields and plant photos.\
 **Backend:** `https://ekyjjjof79.execute-api.eu-north-1.amazonaws.com`  
 **Test account:** Use the existing Cognito test user and its privately held credentials. Never copy credentials, tokens, or real journal data into this file, screenshots, logs, or issues.
 
 ## What this test covers
 
-The pilot syncs supported plant fields between browser/Android local Dexie databases and the AWS API. It does not sync photo Blobs, account activation, password changes, or a full backup file. Use the already-provisioned test account.
+The pilot syncs supported plant fields and plant photos between browser/Android local Dexie databases and the AWS API. Photo uploads use a short-lived presigned S3 PUT; downloads use a short-lived signed CloudFront GET and are cached back into the local photo Blob. The pilot does not include account activation, password changes, or a full backup file. Use the already-provisioned test account.
 
 ## Preconditions
 
 - The client change containing cloud auth and sync is merged and installed from `main`.
 - Configure `VITE_PLANTJES_API_BASE` to the backend URL (for example via ignored `.env.local`).
+- Configure `VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN` and `VITE_PLANTJES_PHOTOS_CDN_ORIGIN` from the deployed stack Outputs. Photo upload and download stay disabled if either is empty.
 - For a local web test, run `npm run dev` from `http://localhost:5173`.
 - For Android cloud sync, build with `npm run mobile:cloud-build`. Capacitor's Android WebView origin is `https://localhost`; it must be in API CORS. The deployed pilot CORS allowlist must also include `http://localhost:5173` and `http://localhost` for web development.
 - For a hosted web test, add the exact HTTPS site origin to API CORS and redeploy before building/releasing the client.
@@ -33,22 +34,23 @@ The pilot syncs supported plant fields between browser/Android local Dexie datab
 
 1. In profile A, add a uniquely named plant, for example `Cloud Pilot <date>-A`.
 2. Include ordinary supported fields: species, location text, watering interval, notes, and one care detail.
-3. Wait for the account sync status to report completion. If it reports an error, record only the error code/status, not the request body or token.
-4. Edit the plant's note and save. Wait for sync completion again.
-5. Reload profile A and confirm the plant and edit remain present locally.
+3. Add a plant photo. Confirm the photo preview appears and the local save succeeds.
+4. Wait for the account sync status to report completion. If it reports an error, record only the error code/status, not the request body or token.
+5. Edit the plant's note and save. Wait for sync completion again.
+6. Reload profile A and confirm the plant, photo, and edit remain present locally.
 
-**Pass:** the plant and edited supported fields upload without a rejected change or unresolved conflict.
+**Pass:** the plant, photo, and edited supported fields upload without a rejected change or unresolved conflict.
 
 ## C. New-browser pull and round-trip edit
 
 1. Open the app in clean browser profile B.
 2. Sign in to the same test user.
-3. Wait for the initial pull to finish. Confirm the plant created in profile A appears with the same supported values.
+3. Wait for the initial pull to finish. Confirm the plant created in profile A appears with the same supported values and its photo.
 4. In profile B, change the note and wait for sync completion.
 5. Return to profile A and trigger a sync (reload if needed). Confirm the profile-B note appears in profile A.
-6. Add a second plant in profile B; verify it appears in profile A after sync.
+6. Add a second plant with a different photo in profile B; verify it and its photo appear in profile A after sync.
 
-**Pass:** a fresh browser receives cloud records; an edit made in either browser reaches the other; no duplicate plant is created by reload/retry.
+**Pass:** a fresh browser receives cloud records and photos; an edit made in either browser reaches the other; no duplicate plant is created by reload/retry.
 
 ## D. Offline queue and recovery
 
@@ -86,18 +88,29 @@ Never paste token-bearing curl commands or full request/response bodies into the
 
 1. Build the opt-in Android client with `npm run mobile:cloud-build` using the configured API base, then install the debug APK.
 2. In Android Account, sign in with the existing test account. Confirm the login request succeeds and the Account UI shows sync status.
-3. Add a uniquely named plant in Android and wait for sync completion.
-4. Sign in to the same test account in browser profile B. Confirm the Android-created plant and its supported fields appear.
+3. Add a uniquely named plant with a camera photo in Android and wait for sync completion.
+4. Sign in to the same test account in browser profile B. Confirm the Android-created plant, its supported fields, and its photo appear.
 5. Edit a supported field in browser B. Trigger sync on Android (reload if needed) and confirm the edit appears there.
 6. In Android airplane mode, add/edit a plant and confirm it remains locally saved. Restore network and trigger another sync; confirm the queued update reaches the browser.
-7. Force-stop and reopen Android. Confirm local plants remain, session recovery behaves safely, and no duplicate is created after another sync.
-8. Check the device's network log: calls may go only to the configured HTTPS Plantjes API. There must be no third-party requests.
+7. Force-stop and reopen Android. Confirm local plants and photos remain, session recovery behaves safely, and no duplicate is created after another sync.
+8. Check the device's network log: calls may go only to the configured HTTPS Plantjes API, S3 upload host, and CloudFront photo host. There must be no third-party requests.
 
-**Pass:** supported plant fields move both ways between Android and browser, local data survives offline/restart, and network traffic is restricted to the Plantjes API.
+**Pass:** supported plant fields and photos move both ways between Android and browser, local data survives offline/restart, and network traffic is restricted to the configured cloud origins.
 
-## I. Photos: known not supported by this pilot
+## I. Photo upload, delivery, and removal
 
-Photos are `Blob` values in IndexedDB/Dexie, not JSON sync fields. The client omits `imageBlob`; although an S3 bucket exists, photo presign/download API routes currently return 501 and there is no client transfer flow. Add a photo on one device and confirm the plant metadata syncs, but expect the photo itself to remain on that device. Record photo sync as **out of scope**, not a pass. Do not tell users their photos are cloud-backed.
+1. In profile A, replace the existing plant photo with a different image. Wait for sync completion.
+2. Trigger a sync in profile B and confirm the new photo replaces the old cached image.
+3. In profile B, remove the plant photo and wait for sync completion.
+4. Trigger a sync in profile A. Confirm the photo disappears there too. The plant record must remain.
+5. Add a photo on a plant that has not yet synced to the cloud. Confirm the upload happens only after the plant record is accepted; the photo must not fail with a missing-plant error.
+6. Try an unsupported or oversized image through the normal picker. Confirm the app rejects it locally and keeps the previous saved photo.
+7. In DevTools Network, confirm the upload PUT goes only to the configured S3 upload host and the photo GET goes only to the configured CloudFront host. Neither URL should appear in local storage or IndexedDB; only the returned object key is retained.
+8. Allow a presigned upload URL to expire, then retry a failed upload. Confirm the app requests a fresh presign and still publishes the photo.
+
+**Pass:** one photo per plant round-trips between profiles, removal propagates, type/size limits are enforced before upload, and the app contacts only the configured upload and delivery origins.
+
+Cloud object lifecycle is not account-deletion complete: removing a photo clears its plant metadata and local cache, and abandoned pending uploads expire after 7 days, but already-uploaded objects may remain until a later cleanup feature ships. Report that as a known pilot gap, not as photo-sync failure.
 
 ## Results to record
 

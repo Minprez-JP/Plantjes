@@ -23,7 +23,7 @@ const checks = [
     ok: /android:windowSoftInputMode="adjustResize"/.test(manifest),
   },
   {
-    name: 'Android INTERNET permission available for opt-in Plantjes sync',
+    name: 'Android INTERNET permission available for Plantjes sync',
     ok: /android\.permission\.INTERNET/.test(manifest),
   },
   {

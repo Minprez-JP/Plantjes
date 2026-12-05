@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { plantDatabase, type Plant, type PlantLocation } from '../db'
 import { optimizeImageBlob } from '../image'
-import { buildPlantjesDocument, type ParsedPlantjesSuccess } from '../lib/backup'
+import { downloadPlantjesBackup, type ParsedPlantjesSuccess } from '../lib/backup'
 import { sortLocations, validateLocationName } from '../lib/locations'
 import { parseNote } from '../lib/notes'
 import { buildPlantRecord } from '../lib/plantRecord'
@@ -81,6 +81,7 @@ export interface PlantJournal {
   openImport: () => void
   closeImport: () => void
   importJournal: (backup: ParsedPlantjesSuccess) => Promise<boolean>
+  reloadPlants: () => Promise<void>
   waterPlant: (plant: Plant) => Promise<void>
   waterPlants: (plants: readonly Plant[]) => Promise<boolean>
   fertilizePlant: (plant: Plant) => Promise<void>
@@ -144,6 +145,15 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
   const feedingTrackedCount = useMemo(() => countTrackedFeeding(rows), [rows])
   const nextFeedingLabel = useMemo(() => formatNextFeeding(rows, derivedNow), [rows, derivedNow])
   const wateredCount = rows.length - dueRows.length
+
+  /** Re-reads the database after cloud sync writes photos or remote fields. */
+  const reloadPlants = useCallback(async () => {
+    try {
+      setPlants(await plantDatabase.plants.toArray())
+    } catch {
+      // Keep the in-memory collection if a re-read fails.
+    }
+  }, [])
 
   const openNewPlant = useCallback(() => {
     setEditingPlant(null)
@@ -310,24 +320,7 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
     setExportError('')
 
     try {
-      const backup = await buildPlantjesDocument(plants, locations)
-      const blob = new Blob([JSON.stringify(backup, null, 2)], {
-        type: 'application/json',
-      })
-      const url = URL.createObjectURL(blob)
-
-      try {
-        const anchor = window.document.createElement('a')
-        anchor.href = url
-        anchor.download = fileName
-        anchor.rel = 'noopener'
-        window.document.body.append(anchor)
-        anchor.click()
-        anchor.remove()
-      } finally {
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-      }
-
+      await downloadPlantjesBackup(plants, locations, fileName)
       setExportOpen(false)
       return true
     } catch {
@@ -517,6 +510,7 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
     openImport,
     closeImport,
     importJournal,
+    reloadPlants,
     waterPlant,
     waterPlants,
     fertilizePlant,

@@ -801,12 +801,12 @@ export function PlantDialog({
                   >
                     <Camera size={16} /> {cameraBusy ? 'Taking photo…' : 'Take photo'}
                   </button>
-                  <small className="field-hint">Opens the camera. The photo stays on this device.</small>
+                  <small className="field-hint">Opens the camera. The photo is saved on this device.</small>
                 </div>
               )}
               {canTakePhoto && cameraRationale && (
                 <div className="camera-rationale field-wide" role="note">
-                  <p>Use the camera only to add a photo to this plant. The image is saved on this device and is not uploaded.</p>
+                  <p>Use the camera only to add a photo to this plant. The image is saved on this device and syncs only when cloud sync is on.</p>
                   <div className="camera-rationale-actions">
                     <button
                       ref={cameraContinueRef}
@@ -832,7 +832,7 @@ export function PlantDialog({
                 <p className="camera-message field-wide" role="status">{cameraMessage}</p>
               )}
               <label className="field field-wide">
-                <span>Plant photo <small>Optional, stored on this device</small></span>
+                <span>Plant photo <small>Optional, saved on this device</small></span>
                 <input
                   name="imageFile"
                   type="file"

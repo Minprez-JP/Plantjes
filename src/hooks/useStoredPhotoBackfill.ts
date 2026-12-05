@@ -38,10 +38,14 @@ export function useStoredPhotoBackfill(
           const shouldReplace = optimized !== blob && optimized.size < blob.size
 
           if (shouldReplace) {
-            await plantDatabase.plants.update(plant.id, { imageBlob: optimized, imageOptimized: true })
+            await plantDatabase.plants.update(plant.id, {
+              imageBlob: optimized,
+              imageOptimized: true,
+              imageCloudDirty: true,
+            })
             setPlants((current) => current.map((item) => (
               item.id === plant.id
-                ? { ...item, imageBlob: optimized, imageOptimized: true }
+                ? { ...item, imageBlob: optimized, imageOptimized: true, imageCloudDirty: true }
                 : item
             )))
           } else {

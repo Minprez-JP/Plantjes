@@ -78,13 +78,15 @@ Rule: platform-specific behaviour stays in `android/`/`ios/`. No third-party egr
 npm ci
 npm test
 npm run mobile:build        # local-only Android build in dist/, then cap sync
-npm run mobile:cloud-build  # opt-in: requires VITE_PLANTJES_API_BASE, then cap sync
+npm run mobile:build        # includes configured Plantjes cloud endpoints when present
 npm run open:android        # opens the native Android project
 ```
 
 Cloud builds use the API origin configured by `VITE_PLANTJES_API_BASE` and
-require the exact Android WebView origin `https://localhost` in API CORS. They
-must not add third-party runtime requests.
+require the exact Android WebView origin `https://localhost` in API CORS. Photo
+sync is enabled only when `VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN` and
+`VITE_PLANTJES_PHOTOS_CDN_ORIGIN` are also set to the exact S3 upload and
+CloudFront delivery origins. They must not add third-party runtime requests.
 
 Capacitor config requirements:
 
@@ -92,6 +94,8 @@ Capacitor config requirements:
 - No `server.url`; the app loads `dist` from the local WebView origin.
 - The Android platform project is committed on `main`.
 - Dependency versions are pinned in `package.json` and `package-lock.json`.
+- Capacitor 9 is the native baseline: AGP 9.4.1, Gradle 9.8.2, API 37 and a minimum of Android 8.0 (API 26).
+- The `tar` override keeps Capacitor CLI's transitive copy on patched `8.1.2`. The CLI still declares `tar ^7.5.3`, and the 7.x line has open advisories; remove the override only when the CLI itself moves to a patched release.
 
 ## Verification gates
 

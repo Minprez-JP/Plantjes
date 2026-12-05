@@ -54,7 +54,7 @@ export function AccountDialog({
         </div>
 
         <p className="dialog-intro">
-          Plantjes is local-first. You can optionally log in to sync supported plant fields across devices. Cloud sync sends account and plant data to Plantjes cloud endpoints; photos remain on this device.
+          Plantjes is local-first. You can optionally log in to sync supported plant fields and photos across devices. Cloud sync sends account and plant data to Plantjes cloud endpoints; photos are uploaded only while you are signed in.
         </p>
 
         <div className="account-dialog-card">
@@ -97,7 +97,7 @@ export function AccountDialog({
                 event.preventDefault()
                 setLocalError('')
                 if (!cloudConfigured) {
-                  setLocalError('Cloud login is not configured in this build.')
+                  setLocalError('Cloud sync is not configured for this app build.')
                   return
                 }
                 void onLogin(accountName, password).then((ok) => {
@@ -126,7 +126,7 @@ export function AccountDialog({
                 />
               </label>
               {(localError || cloudError) && <p className="field-hint account-dialog-error" role="alert">{localError || cloudError}</p>}
-              {!cloudConfigured && <p className="field-hint account-dialog-hint">Cloud login is not configured in this build.</p>}
+              {!cloudConfigured && <p className="field-hint account-dialog-hint">Cloud sync is not configured for this app build.</p>}
               <button type="submit" className="button button-primary account-dialog-login" disabled={!canLogin}>
                 <LogIn size={16} /> {cloudBusy ? 'Signing in…' : 'Log in'}
               </button>

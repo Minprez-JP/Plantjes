@@ -1,6 +1,6 @@
 # Plantjes mobile APK release
 
-Status: **M1 go — v1.4.0 Android cloud pilot pre-release published; manual device validation pending** (last updated 2026-12-01)
+Status: **M1 go — v1.4.0 Android cloud pilot pre-release published; manual device validation pending** (last updated 2026-12-04)
 
 This is the canonical entry point for the local-run Android APK work. The shared React/Vite application lives on the protected `main` branch. The Capacitor `android/` scaffold is merged on `main` through #81/#34. Mobile work is done on short-lived topic branches and merged into `main`.
 
@@ -20,6 +20,11 @@ This is the canonical entry point for the local-run Android APK work. The shared
 
 > M1 gate decision: **GO (engineering feasibility)**, recorded in #48 on 2026-11-23. The v1.2.0–v1.2.3 and v1.4.0 Android pre-releases are published. The scaffold merged into `main` via #81 on 2026-11-23. Rolling `v1.2` and `v1.4` tags point to their release lines; immutable per-release tags remain unchanged.
 
+## Platform baseline
+
+- Capacitor 9 (`@capacitor/*` 9.0.0) with AGP 9.4.1, Gradle 9.8.2, compile/target API 37 and a minimum of Android 8.0 (API 26).
+- The published v1.4.0 APK predates this upgrade. Rebuild and repeat the device matrix on the Capacitor 9 baseline before treating it as released.
+
 ## Canonical documents
 
 | Document | Purpose |
@@ -37,7 +42,7 @@ This is the canonical entry point for the local-run Android APK work. The shared
 
 ## Android permissions
 
-The APK requests `CAMERA` only after the user taps **Take photo**, reads the in-app rationale, and confirms. The camera is used solely to add a photo to a plant card and writes to an app-private cache file that is deleted on success, cancel, and retake. The manifest also includes `INTERNET` for the opt-in cloud pilot. The ordinary `mobile:build` has no API base and remains local-only; `mobile:cloud-build` embeds only the configured Plantjes HTTPS API origin, with API CORS restricted to the Capacitor origin `https://localhost`. No cleartext, telemetry, third-party requests, or storage permissions are used. Photos remain local and are not uploaded in this pilot.
+The APK requests `CAMERA` only after the user taps **Take photo**, reads the in-app rationale, and confirms. The camera is used solely to add a photo to a plant card and writes to an app-private cache file that is deleted on success, cancel, and retake. The manifest also includes `INTERNET` for the opt-in cloud pilot. The ordinary `mobile:build` has no API or photo origins and remains local-only; `mobile:cloud-build` embeds only the configured Plantjes HTTPS API origin plus the optional S3 upload and CloudFront photo origins, with API CORS restricted to the Capacitor origin `https://localhost`. No cleartext, telemetry, third-party requests, or storage permissions are used. The tagged v1.4.0 artifact predates photo sync; builds from current `main` upload a photo only while signed in and only when the photo origins are configured.
 
 ## Current release
 

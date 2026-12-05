@@ -19,7 +19,7 @@
 
 ## Android app
 
-Plantjes includes a Capacitor-based Android app in [`android/`](./android/). Android builds are produced from `main`, with debug APK pre-releases published on GitHub Releases. The ordinary `npm run mobile:build` remains local-only. The opt-in `npm run mobile:cloud-build` includes network access only to the configured Plantjes API; it requires `VITE_PLANTJES_API_BASE` and the API's `https://localhost` CORS origin. No telemetry or third-party runtime assets are used.
+Plantjes includes a Capacitor-based Android app in [`android/`](./android/). Android builds are produced from `main`, with debug APK pre-releases published on GitHub Releases. `npm run mobile:build` packages configured Plantjes cloud endpoints when present, but network access is limited to the configured Plantjes API/photo origins; no telemetry or third-party runtime assets are used.
 
 See [MOBILE_RELEASE.md](./MOBILE_RELEASE.md) for release status, build steps, verification evidence, and the mobile task register.
 
@@ -32,7 +32,7 @@ npm ci
 npm run dev
 ```
 
-Cloud sync is optional. Copy `.env.example` to `.env.local` to configure the API endpoint. The deployed pilot allows `http://localhost:5173` and `http://localhost` for web development plus `https://localhost` for the Capacitor Android WebView. Production browser origins must be explicitly added to the API CORS allowlist before release. For Android, use `npm run mobile:cloud-build`; the default `npm run mobile:build` strips the API endpoint.
+Cloud sync is optional. Copy `.env.example` to `.env.local` to configure the API endpoint and, for photos, the exact S3 upload and CloudFront delivery origins from the stack Outputs. The deployed pilot allows `http://localhost:5173` and `http://localhost` for web development plus `https://localhost` for the Capacitor Android WebView. Production browser origins must be explicitly added to the API CORS allowlist before release.
 
 Create a production build:
 
@@ -52,7 +52,7 @@ To preview a production build locally, run `npm run preview` after building.
 
 Plantjes is local-first. By default, plant records, locations, notes, and uploaded photos are stored locally in IndexedDB (Dexie) and no telemetry is sent.
 
-Optional cloud sync is available when configured in a browser build or the Android cloud build. If you sign in, supported plant fields are sent to Plantjes cloud endpoints over HTTPS. Photos remain local in this pilot. Local mode remains available and continues to work offline.
+Optional cloud sync is available when configured in a browser build or the Android cloud build. If you sign in, supported plant fields and photos are sent to Plantjes cloud endpoints over HTTPS. Photos use short-lived presigned upload and signed download links, and each device keeps a local cached copy. Local mode remains available and continues to work offline.
 
 `.plantjes` backups are unencrypted JSON files with embedded photo data. Store them somewhere you trust.
 

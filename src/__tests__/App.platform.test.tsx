@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import App from '../App'
 import type { Plant } from '../db'
 import { usePlantJournal, type PlantJournal } from '../hooks/usePlantJournal'
+import { setCloudApiBaseForTests } from '../lib/cloudAuth'
 import { isNativeMobilePlatform } from '../lib/platform'
 import type { PlantRow } from '../types'
 
@@ -104,6 +105,7 @@ function makeJournal(overrides: Partial<PlantJournal> = {}): PlantJournal {
     openImport: vi.fn(),
     closeImport: vi.fn(),
     importJournal: vi.fn().mockResolvedValue(true),
+    reloadPlants: vi.fn().mockResolvedValue(undefined),
     waterPlant: vi.fn().mockResolvedValue(undefined),
     waterPlants: vi.fn().mockResolvedValue(true),
     fertilizePlant: vi.fn().mockResolvedValue(undefined),
@@ -254,16 +256,18 @@ describe('App platform shell', () => {
   })
 
   it('exposes account login and backup actions on the account screen', () => {
+    // Vitest loads .env.local, so force the local-only state this test asserts.
+    setCloudApiBaseForTests('')
     vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
     render(<App />)
 
     const nav = screen.getByRole('navigation', { name: /main navigation/i })
     fireEvent.click(within(nav).getByRole('button', { name: /account/i }))
 
-    expect(screen.getByText(/optionally log in when cloud sync is available/i)).toBeTruthy()
+    expect(screen.getByText(/optionally log in to sync supported plant fields and photos across devices/i)).toBeTruthy()
     const loginButton = screen.getByRole('button', { name: /^log in$/i })
     expect(loginButton.hasAttribute('disabled')).toBe(true)
-    expect(screen.getByText(/cloud login is not configured in this build/i)).toBeTruthy()
+    expect(screen.getByText(/cloud sync is not configured for this app build/i)).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: /import backup/i }))
     fireEvent.click(screen.getByRole('button', { name: /export backup/i }))

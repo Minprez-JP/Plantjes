@@ -30,6 +30,10 @@ export type PlantFormValues = Omit<
   | 'winterHardy'
   | 'imageBlob'
   | 'imageOptimized'
+  | 'photoKeys'
+  | 'imageCloudDirty'
+  | 'imageCloudKey'
+  | 'photoUpload'
   | 'notes'
 >
 

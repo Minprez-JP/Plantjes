@@ -64,14 +64,24 @@ describe('production build security controls', () => {
     const meta = document.querySelector('meta[http-equiv="Content-Security-Policy"]')
 
     expect(meta).not.toBeNull()
-    const apiBase = loadEnv('production', root, '').VITE_PLANTJES_API_BASE ?? ''
-    expect(meta.getAttribute('content')).toBe(buildContentSecurityPolicy(apiBase))
+    const env = loadEnv('production', root, '')
+    expect(meta.getAttribute('content')).toBe(buildContentSecurityPolicy(
+      env.VITE_PLANTJES_API_BASE ?? '',
+      {
+        uploadOrigin: env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN ?? '',
+        cdnOrigin: env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN ?? '',
+      },
+    ))
   })
 
-  it('keeps cloud API access out of an Android/mobile build', async () => {
+  it('allows the configured Plantjes API and photo origins in the mobile build', async () => {
     const apiBase = process.env.VITE_PLANTJES_API_BASE
+    const uploadOrigin = process.env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN
+    const cdnOrigin = process.env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN
     const mobileOutputDir = join(tempRoot, 'mobile')
     process.env.VITE_PLANTJES_API_BASE = 'https://api.example.test'
+    process.env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN = 'https://uploads.example.test'
+    process.env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN = 'https://photos.example.test'
 
     try {
       await build({
@@ -83,24 +93,28 @@ describe('production build security controls', () => {
       const mobileHtml = readFileSync(join(mobileOutputDir, 'index.html'), 'utf8')
       const mobileDocument = new JSDOM(mobileHtml).window.document
       const mobilePolicy = mobileDocument.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')
-      const mobileScripts = listBuildFiles(mobileOutputDir)
-        .filter((file) => file.endsWith('.js'))
-        .map((file) => readFileSync(file, 'utf8'))
-        .join('\n')
 
-      expect(mobilePolicy).toContain("connect-src 'self'")
-      expect(mobilePolicy).not.toContain('api.example.test')
-      expect(mobileScripts).not.toContain('api.example.test')
+      expect(mobilePolicy).toContain("connect-src 'self' https://api.example.test https://uploads.example.test https://photos.example.test")
+      expect(mobilePolicy).toContain("img-src 'self' data: blob: https://photos.example.test")
+      expect(mobilePolicy).not.toContain('*')
     } finally {
       if (apiBase === undefined) delete process.env.VITE_PLANTJES_API_BASE
       else process.env.VITE_PLANTJES_API_BASE = apiBase
+      if (uploadOrigin === undefined) delete process.env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN
+      else process.env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN = uploadOrigin
+      if (cdnOrigin === undefined) delete process.env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN
+      else process.env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN = cdnOrigin
     }
   }, 60_000)
 
-  it('allows only the configured Plantjes API in an opt-in mobile-cloud build', async () => {
+  it('adds only the configured API and photo origins to the mobile-cloud CSP', async () => {
     const apiBase = process.env.VITE_PLANTJES_API_BASE
+    const uploadOrigin = process.env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN
+    const cdnOrigin = process.env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN
     const mobileCloudOutputDir = join(tempRoot, 'mobile-cloud')
     process.env.VITE_PLANTJES_API_BASE = 'https://api.example.test'
+    process.env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN = 'https://uploads.example.test'
+    process.env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN = 'https://photos.example.test'
 
     try {
       await build({
@@ -113,35 +127,18 @@ describe('production build security controls', () => {
       const mobileDocument = new JSDOM(mobileHtml).window.document
       const mobilePolicy = mobileDocument.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')
 
-      expect(mobilePolicy).toContain("connect-src 'self' https://api.example.test")
+      expect(mobilePolicy).toContain(
+        "connect-src 'self' https://api.example.test https://uploads.example.test https://photos.example.test",
+      )
+      expect(mobilePolicy).toContain("img-src 'self' data: blob: https://photos.example.test")
       expect(mobilePolicy).not.toContain('*')
     } finally {
       if (apiBase === undefined) delete process.env.VITE_PLANTJES_API_BASE
       else process.env.VITE_PLANTJES_API_BASE = apiBase
-    }
-  }, 60_000)
-
-  it('adds only the configured Plantjes API origin to the mobile-cloud CSP', async () => {
-    const apiBase = process.env.VITE_PLANTJES_API_BASE
-    const mobileCloudOutputDir = join(tempRoot, 'mobile-cloud')
-    process.env.VITE_PLANTJES_API_BASE = 'https://api.example.test'
-
-    try {
-      await build({
-        configFile,
-        logLevel: 'silent',
-        mode: 'mobile-cloud',
-        build: { outDir: mobileCloudOutputDir, emptyOutDir: true },
-      })
-      const mobileHtml = readFileSync(join(mobileCloudOutputDir, 'index.html'), 'utf8')
-      const mobileDocument = new JSDOM(mobileHtml).window.document
-      const mobilePolicy = mobileDocument.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')
-
-      expect(mobilePolicy).toContain("connect-src 'self' https://api.example.test")
-      expect(mobilePolicy).not.toContain('*')
-    } finally {
-      if (apiBase === undefined) delete process.env.VITE_PLANTJES_API_BASE
-      else process.env.VITE_PLANTJES_API_BASE = apiBase
+      if (uploadOrigin === undefined) delete process.env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN
+      else process.env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN = uploadOrigin
+      if (cdnOrigin === undefined) delete process.env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN
+      else process.env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN = cdnOrigin
     }
   }, 60_000)
 
