@@ -43,7 +43,6 @@
     "@capacitor/android": "9.0.0",
     "@capacitor/cli": "9.0.0",
     "@cyclonedx/cyclonedx-npm": "7.0.1",
-    "@microsoft/eslint-formatter-sarif": "3.1.0",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

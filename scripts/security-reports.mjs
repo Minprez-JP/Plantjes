@@ -46,7 +46,7 @@ const eslint = new ESLint({
 })
 const results = await eslint.lintFiles(['src/**/*.{ts,tsx,js,jsx}'])
 const jsonFormatter = await eslint.loadFormatter('json')
-const sarifFormatter = await eslint.loadFormatter('@microsoft/eslint-formatter-sarif')
+const sarifFormatter = await eslint.loadFormatter('./scripts/security/eslint-sarif-formatter.mjs')
 
 writeJson('security-lint.json', JSON.parse(await jsonFormatter.format(results)))
 writeFileSync(
@@ -72,7 +72,7 @@ const summary = {
   generators: {
     cyclonedxNpm: '@cyclonedx/cyclonedx-npm@' + versions['@cyclonedx/cyclonedx-npm'],
     eslint: 'eslint@' + versions.eslint,
-    eslintSarifFormatter: '@microsoft/eslint-formatter-sarif@' + versions['@microsoft/eslint-formatter-sarif'],
+    sarifFormatter: 'scripts/security/eslint-sarif-formatter.mjs',
   },
   artifacts: [
     'install-integrity.json',
