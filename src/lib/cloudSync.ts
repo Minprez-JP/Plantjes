@@ -118,7 +118,7 @@ async function ensureOutbox(accountId: string): Promise<CloudOutboxChange[]> {
       // absent so clearing them remains a local-only change.
       const removedPhotoKeys = previous?.fields.photoKeys !== undefined
       const value = field === 'photoKeys'
-        ? fields[field] ?? (removedPhotoKeys ? [] : undefined)
+        ? (Array.isArray(fields[field]) ? (fields[field] as string[]) : (removedPhotoKeys ? [] : undefined))
         : fields[field]
       if (value === undefined) continue
       const currentRevision = previous?.revisions[field] ?? 0
@@ -162,8 +162,7 @@ async function ensureOutbox(accountId: string): Promise<CloudOutboxChange[]> {
 
 function readPhotoKeys(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined
-  const keys = value.filter((key): key is string => typeof key === 'string' && key.length > 0)
-  return keys.length ? keys : undefined
+  return value.filter((key): key is string => typeof key === 'string' && key.length > 0)
 }
 
 function defaultPlant(remote: Record<string, unknown>): Plant {
@@ -371,7 +370,10 @@ async function uploadPendingPhotos(session: CloudSession): Promise<number> {
     if (!needsUpload || !plant.imageBlob || plant.id === undefined || !plant.cloudSyncId) continue
     try {
       const upload = await uploadPlantPhoto(session, plant)
-      if (upload) uploaded += 1
+      if (upload) {
+        uploaded += 1
+        await refreshQueuedPlantPhotoFields(accountKey(session), plant.cloudSyncId, upload.key)
+      }
     } catch {
       // Keep the dirty marker so the next sync retries. A failed photo must not
       // block the plant fields, which have already been pushed.
@@ -379,6 +381,55 @@ async function uploadPendingPhotos(session: CloudSession): Promise<number> {
   }
 
   return uploaded
+}
+
+async function refreshQueuedPlantPhotoFields(accountId: string, syncId: string, key: string): Promise<void> {
+  const queued = await plantDatabase.outbox.where('accountId').equals(accountId).toArray()
+  const record = queued.find((item) => {
+    const payload = item.payload as Record<string, unknown>
+    return payload.entityType === 'plant' && payload.syncId === syncId && payload.op === 'upsert'
+  })
+
+  const fields = { ...((record?.payload as Record<string, unknown> | undefined)?.fields as Record<string, unknown> | undefined) }
+  if (Array.isArray(fields.photoKeys) && (fields.photoKeys as string[])[0] === key) return
+
+  if (record && record.id !== undefined) {
+    const payload = { ...(record.payload as Record<string, unknown>) }
+    const payloadFields = { ...((payload.fields as Record<string, unknown> | undefined) ?? {}), photoKeys: [key] }
+    const payloadFieldRevisions = { ...((payload.fieldRevisions as Record<string, number> | undefined) ?? {}) }
+    if (payloadFieldRevisions.photoKeys === undefined) {
+      const snapshot = await loadSnapshot(accountId)
+      const previous = snapshot?.items[syncId]
+      payloadFieldRevisions.photoKeys = (previous?.revisions.photoKeys ?? 0) + 1
+    }
+    await plantDatabase.outbox.update(record.id, {
+      payload: { ...payload, fields: payloadFields, fieldRevisions: payloadFieldRevisions },
+    })
+    return
+  }
+
+  // No queued plant change exists (e.g. only photo changed, or outbox was empty).
+  // Queue a minimal upsert so the uploaded key is published to the cloud.
+  const snapshot = await loadSnapshot(accountId)
+  const previous = snapshot?.items[syncId]
+  const fieldRevisions: Record<string, number> = {}
+  fieldRevisions.photoKeys = (previous?.revisions.photoKeys ?? 0) + 1
+  const changeId = uuid()
+  await plantDatabase.outbox.add({
+    changeId,
+    accountId,
+    payload: {
+      changeId,
+      entityType: 'plant',
+      syncId,
+      op: 'upsert',
+      fields: { photoKeys: [key] },
+      fieldRevisions,
+      originDeviceId: accountId,
+      clientTime: Date.now(),
+    },
+    createdAt: Date.now(),
+  })
 }
 
 async function hydrateRemotePhotos(session: CloudSession): Promise<void> {
