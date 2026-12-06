@@ -86,7 +86,7 @@ describe('cloud photo upload', () => {
       `${UPLOAD_ORIGIN}/object?signature=1`,
       expect.objectContaining({
         method: 'PUT',
-        headers: { 'content-type': 'image/webp' },
+        headers: { 'content-type': 'image/webp', 'x-amz-tagging': 'plantjes-status=PENDING' },
         body: blob,
       }),
     )

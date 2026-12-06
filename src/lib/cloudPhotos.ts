@@ -134,11 +134,19 @@ export async function uploadPlantPhoto(session: CloudSession, plant: Plant): Pro
   // Persist before the PUT so a network failure can retry this exact intent.
   await plantDatabase.plants.update(plant.id, { photoUpload: upload })
 
+  const headers = { ...upload.headers }
+  // Presigned uploads are tagged PENDING so abandoned objects can be cleaned up.
+  // Older cached intents may not include this header; S3 rejects the PUT if the
+  // signed tag header is missing, and the 403 path below clears the stale intent.
+  if (!Object.keys(headers).some((name) => name.toLowerCase() === 'x-amz-tagging')) {
+    headers['x-amz-tagging'] = 'plantjes-status=PENDING'
+  }
+
   let response: Response
   try {
     response = await fetch(upload.url, {
       method: 'PUT',
-      headers: upload.headers,
+      headers,
       body: blob,
       credentials: 'omit',
     })
@@ -155,8 +163,12 @@ export async function uploadPlantPhoto(session: CloudSession, plant: Plant): Pro
 
   // The user can replace or remove the photo while the request is in flight.
   // Only publish this key when it still describes the stored image.
+  // Dexie can return a different Blob instance on re-read, so accept either
+  // object identity or the same pending upload intent still attached to a blob.
   const current = await plantDatabase.plants.get(plant.id)
-  if (!current || current.imageBlob !== plant.imageBlob) return upload
+  const sameBlob = current?.imageBlob === plant.imageBlob
+  const samePendingUpload = current?.photoUpload?.photoId === upload.photoId && !!current?.imageBlob
+  if (!current || (!sameBlob && !samePendingUpload)) return upload
 
   const patch: Partial<Plant> = {
     photoKeys: [upload.key],
