@@ -16,6 +16,25 @@ export interface CloudSession {
   expiresAt: number
 }
 
+/**
+ * Returned by login when Cognito needs the user to replace a temporary or
+ * first password. The session string is Cognito's challenge continuation
+ * token; it is short-lived and must only be sent back to the completion route.
+ */
+export interface CloudPasswordChallenge {
+  challenge: 'NEW_PASSWORD_REQUIRED'
+  session: string
+  accountName: string
+}
+
+export type CloudLoginResult = CloudSession | CloudPasswordChallenge
+
+export const MAX_NEW_PASSWORD_LENGTH = 256
+
+export function isPasswordChallenge(value: CloudLoginResult): value is CloudPasswordChallenge {
+  return (value as CloudPasswordChallenge).challenge === 'NEW_PASSWORD_REQUIRED'
+}
+
 export interface CloudAuthError {
   code: string
   message: string
@@ -194,8 +213,36 @@ function expiryFrom(expiresIn: number): number {
   return Date.now() + Math.max(0, expiresIn - 30) * 1000
 }
 
-export async function loginCloud(accountName: string, password: string): Promise<CloudSession> {
-  const data = await postJson<{ tokens: CloudTokens, account: CloudAccount }>('/v1/auth/login', { accountName, password })
+export async function loginCloud(accountName: string, password: string): Promise<CloudLoginResult> {
+  const data = await postJson<{
+    tokens?: CloudTokens
+    account?: CloudAccount
+    challenge?: string
+    session?: string
+    accountName?: string
+  }>('/v1/auth/login', { accountName, password })
+
+  if (data.challenge === 'NEW_PASSWORD_REQUIRED') {
+    if (!data.session) {
+      throw requestError(
+        'The password change session could not be started. Please try again.',
+        'INVALID_RESPONSE',
+        0,
+      )
+    }
+    // No session is stored for a challenge: this login attempt has not
+    // authenticated the user yet.
+    return {
+      challenge: 'NEW_PASSWORD_REQUIRED',
+      session: data.session,
+      accountName: data.accountName ?? accountName,
+    }
+  }
+
+  if (!data.tokens || !data.account) {
+    throw requestError('The cloud service returned an unexpected response.', 'INVALID_RESPONSE', 0)
+  }
+
   const session: CloudSession = {
     tokens: data.tokens,
     account: data.account,
@@ -203,6 +250,20 @@ export async function loginCloud(accountName: string, password: string): Promise
   }
   saveCloudSession(session)
   return session
+}
+
+/**
+ * Complete a NEW_PASSWORD_REQUIRED challenge. The server discards the tokens,
+ * so this intentionally leaves the app signed out. The caller shows a success
+ * message and asks the user to log in with the new password.
+ */
+export async function completeNewPasswordCloud(params: {
+  accountName: string
+  session: string
+  newPassword: string
+}): Promise<void> {
+  await postJson<{ ok?: boolean }>('/v1/auth/complete-new-password', params)
+  clearCloudSession()
 }
 
 async function refreshTokens(session: CloudSession): Promise<CloudSession> {

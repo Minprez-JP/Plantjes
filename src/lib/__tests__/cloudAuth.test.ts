@@ -30,9 +30,51 @@ describe('cloudAuth', () => {
     const auth = await importCloudAuth()
 
     const session = await auth.loginCloud('testuser', 'password')
+    if (auth.isPasswordChallenge(session)) throw new Error('unexpected challenge')
     expect(session.account.accountName).toBe('testuser')
     expect(window.sessionStorage.getItem(SESSION_KEY)).not.toBeNull()
     expect(window.localStorage.getItem(SESSION_KEY)).toBeNull()
+  })
+
+  it('surfaces a NEW_PASSWORD_REQUIRED challenge without storing a session', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      challenge: 'NEW_PASSWORD_REQUIRED',
+      session: 'cognito-session',
+      accountName: 'testuser',
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    const auth = await importCloudAuth()
+
+    const result = await auth.loginCloud('testuser', 'temporary')
+    expect(result).toEqual({
+      challenge: 'NEW_PASSWORD_REQUIRED',
+      session: 'cognito-session',
+      accountName: 'testuser',
+    })
+    expect(window.sessionStorage.getItem(SESSION_KEY)).toBeNull()
+  })
+
+  it('completes the challenge and leaves the app signed out', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const auth = await importCloudAuth()
+    auth.saveCloudSession({
+      tokens: { idToken: 'id', accessToken: 'access', refreshToken: 'refresh', expiresIn: 3600 },
+      account: { accountId: '1', accountName: 'testuser' },
+      expiresAt: Date.now() + 3_600_000,
+    })
+
+    await auth.completeNewPasswordCloud({
+      accountName: 'testuser',
+      session: 'cognito-session',
+      newPassword: 'new-password',
+    })
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.example.test/v1/auth/complete-new-password',
+      expect.objectContaining({ method: 'POST' }),
+    )
+    expect(auth.loadCloudSession()).toBeNull()
   })
 
   it('clears legacy localStorage tokens on load', async () => {

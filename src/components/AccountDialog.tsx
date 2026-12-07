@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Download, LogIn, LogOut, Upload, UserRound, X } from 'lucide-react'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import type { CloudSyncStatus } from '../hooks/useCloudSync'
-import type { CloudSession } from '../lib/cloudAuth'
+import type { CloudPasswordChallenge, CloudSession } from '../lib/cloudAuth'
+import { NewPasswordDialog } from './NewPasswordDialog'
 
 interface AccountDialogProps {
   onClose: () => void
@@ -13,20 +14,33 @@ interface AccountDialogProps {
   cloudBusy: boolean
   cloudError: string
   cloudSync: CloudSyncStatus
+  cloudPasswordChallenge: CloudPasswordChallenge | null
+  cloudNotice: string
   onLogin: (accountName: string, password: string) => Promise<boolean>
+  onCompleteNewPassword: (newPassword: string) => Promise<boolean>
+  onCancelPasswordChallenge: () => void
   onLogout: () => Promise<void>
 }
 
 export function AccountDialog({
-  onClose, onImport, onExport, cloudSession, cloudConfigured, cloudBusy, cloudError, cloudSync, onLogin, onLogout,
+  onClose, onImport, onExport, cloudSession, cloudConfigured, cloudBusy, cloudError, cloudSync,
+  cloudPasswordChallenge, cloudNotice, onLogin, onCompleteNewPassword, onCancelPasswordChallenge, onLogout,
 }: AccountDialogProps) {
-  const dialogRef = useDialogFocus<HTMLElement>(onClose)
+  // The challenge dialog owns Escape and focus while it is open.
+  const dialogRef = useDialogFocus<HTMLElement>(onClose, cloudPasswordChallenge === null)
   const [accountName, setAccountName] = useState('')
   const [password, setPassword] = useState('')
   const [localError, setLocalError] = useState('')
 
   const signedIn = cloudSession !== null
   const canLogin = cloudConfigured && !cloudBusy && accountName.trim().length > 0 && password.length > 0
+
+  useEffect(() => {
+    if (!cloudPasswordChallenge) return
+    // The temporary password is no longer useful once the challenge is shown.
+    setPassword('')
+    setLocalError('')
+  }, [cloudPasswordChallenge])
 
   return (
     <div
@@ -125,6 +139,7 @@ export function AccountDialog({
                   disabled={cloudBusy}
                 />
               </label>
+              {cloudNotice && <p className="field-hint account-dialog-success" role="status" aria-live="polite">{cloudNotice}</p>}
               {(localError || cloudError) && <p className="field-hint account-dialog-error" role="alert">{localError || cloudError}</p>}
               {!cloudConfigured && <p className="field-hint account-dialog-hint">Cloud sync is not configured for this app build.</p>}
               <button type="submit" className="button button-primary account-dialog-login" disabled={!canLogin}>
@@ -149,6 +164,16 @@ export function AccountDialog({
           </div>
         </div>
       </section>
+
+      {cloudPasswordChallenge && (
+        <NewPasswordDialog
+          accountName={cloudPasswordChallenge.accountName}
+          busy={cloudBusy}
+          error={cloudError}
+          onSubmit={onCompleteNewPassword}
+          onCancel={onCancelPasswordChallenge}
+        />
+      )}
     </div>
   )
 }

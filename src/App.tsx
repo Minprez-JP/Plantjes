@@ -98,7 +98,11 @@ function App() {
           cloudBusy={cloud.busy}
           cloudError={cloud.error}
           cloudSync={cloudSync}
+          cloudPasswordChallenge={cloud.passwordChallenge}
+          cloudNotice={cloud.passwordNotice}
           onLogin={cloud.login}
+          onCompleteNewPassword={cloud.completeNewPassword}
+          onCancelPasswordChallenge={cloud.cancelPasswordChallenge}
           onLogout={cloud.logout}
         />
       )}
@@ -181,7 +185,11 @@ function App() {
         cloudBusy={cloud.busy}
         cloudError={cloud.error}
         cloudSync={cloudSync}
+        cloudPasswordChallenge={cloud.passwordChallenge}
+        cloudNotice={cloud.passwordNotice}
         onCloudLogin={cloud.login}
+        onCloudCompleteNewPassword={cloud.completeNewPassword}
+        onCloudCancelPasswordChallenge={cloud.cancelPasswordChallenge}
         onCloudLogout={cloud.logout}
       >
         {dialogs}
