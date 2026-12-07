@@ -30,12 +30,16 @@ The pilot syncs supported plant fields and plant photos between browser/Android 
 
 **Pass:** correct login succeeds; incorrect login fails generically; no credential/token is exposed in UI, console, or test evidence.
 
+> passed, correct login succeeds. able to log in with same account accross two devices.
+
 ## B. First-device push
 
 1. In profile A, add a uniquely named plant, for example `Cloud Pilot <date>-A`.
 2. Include ordinary supported fields: species, location text, watering interval, notes, and one care detail.
 3. Add a plant photo. Confirm the photo preview appears and the local save succeeds.
+> untill this point everyting works fine.
 4. Wait for the account sync status to report completion. If it reports an error, record only the error code/status, not the request body or token.
+> there is no sync status to report completion.
 5. Edit the plant's note and save. Wait for sync completion again.
 6. Reload profile A and confirm the plant, photo, and edit remain present locally.
 
@@ -110,7 +114,7 @@ Never paste token-bearing curl commands or full request/response bodies into the
 
 **Pass:** one photo per plant round-trips between profiles, removal propagates, type/size limits are enforced before upload, and the app contacts only the configured upload and delivery origins.
 
-Cloud object lifecycle is not account-deletion complete: removing a photo clears its plant metadata and local cache, and abandoned pending uploads expire after 7 days, but already-uploaded objects may remain until a later cleanup feature ships. Report that as a known pilot gap, not as photo-sync failure.
+Cloud object lifecycle is not account-deletion complete. A photo referenced by a plant is kept for the lifetime of the account and is never expired for inactivity; an upload that is never referenced is removed after 7 days. Removing a photo clears its plant reference and local cache, but the previously referenced object remains until account deletion ships. Report the last point as a known pilot gap, not as photo-sync failure.
 
 ## Results to record
 
