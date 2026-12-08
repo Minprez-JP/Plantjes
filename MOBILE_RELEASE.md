@@ -1,6 +1,6 @@
 # Plantjes mobile APK release
 
-Status: **M1 go — v1.4.0 Android cloud pilot pre-release published; manual device validation pending** (last updated 2026-12-04)
+Status: **M1 go — v1.4.0 Android cloud pilot pre-release published; v1.5.0 release candidate in review; manual device validation pending** (last updated 2026-12-08)
 
 This is the canonical entry point for the local-run Android APK work. The shared React/Vite application lives on the protected `main` branch. The Capacitor `android/` scaffold is merged on `main` through #81/#34. Mobile work is done on short-lived topic branches and merged into `main`.
 
