@@ -15,6 +15,7 @@ Owner for every item: maintainer unless stated otherwise. Status is reviewed wee
 | R-09 | Capacitor or Android tooling upgrades break the pinned build | M / M | Pin dependencies and tooling, commit platform project, test from clean clone before release | Dependency update PR | 2026-12-30 | #34, #40, #41 |
 | R-10 | Part-time schedule slips past 2027-01-13 | H / M | Apply timeline slip rules; reduce UX polish first; never ship before security/data gates | Weekly board review | Weekly | #32, #42, #43 |
 | R-11 | Legacy `archive/v2-mobile` or `archive/mobile-branch` is mistaken for the active branch | M / M | State `main` as canonical in `MOBILE_RELEASE.md`, docs and board; keep both archived branches read-only and delete-protected | Branch setup and docs review | 2026-11-25 | #31, #32 |
+| R-12 | The Android cloud refresh token persists on the device, so device compromise or a leaked backup could expose the session | M / H | Store it only in `EncryptedSharedPreferences` backed by the Android Keystore; exclude `plantjes_session.xml` from cloud backup and device transfer; clear it on sign-out, password change and token revocation; the 30-day refresh expiry and global sign-out bound the window | Mobile cloud build and every auth/storage change | 2027-03-08 | #124, #45 |
 
 ## Decision record template
 
@@ -32,3 +33,16 @@ Linked issue:
 ```
 
 Owner: maintainer. Generated: 2026-11-18.
+
+## Decision records
+
+### 2026-12-08 — R-12, persistent Android cloud session (#124)
+
+Date: 2026-12-08
+Decision / risk ID: R-12
+Evidence (issue, commit, device, command output): #124; `src/lib/sessionStore.ts`, `SecureSessionPlugin.java`, `backup_rules.xml`, `data_extraction_rules.xml`; unit tests in `src/lib/__tests__/sessionStore.test.ts` and `cloudAuthNative.test.ts`; `npm test`, `npm run build`.
+Decision (go / accepted): accepted, ship in v1.5.0.
+Rationale: a cold start must not ask for the password again (#124). The preferred store was used: a hand-written plugin over `EncryptedSharedPreferences` with an AES-256-GCM Keystore key, not plaintext `@capacitor/preferences`. The full session JSON (ID/access/refresh tokens plus expiry) is persisted so an offline cold start can still show the signed-in state; a refresh happens before the first sync when the access token has expired. The store is excluded from cloud backup and device transfer and cleared on logout, password change and refresh revocation. The 30-day refresh expiry and Cognito global sign-out bound a stolen token.
+Owner: maintainer
+Review / expiry date: 2027-03-08
+Linked issue: #124, #45

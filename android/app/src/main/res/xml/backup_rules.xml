@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The cloud session lives in an encrypted Keystore-backed preference file.
+     Keystore keys never leave the device, so the file is excluded from cloud
+     backup and device transfer: it could not be decrypted elsewhere, and the
+     token must not leave the device anyway. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="plantjes_session.xml" />
+</full-backup-content>

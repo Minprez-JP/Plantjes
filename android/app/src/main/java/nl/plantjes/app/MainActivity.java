@@ -10,6 +10,9 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Register before super.onCreate so the bridge exposes the plugin to the
+        // WebView on the first page load.
+        registerPlugin(SecureSessionPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 

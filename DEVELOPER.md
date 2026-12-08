@@ -205,6 +205,26 @@ unhandled rejection or a blank page:
 - **Render errors** — `ErrorBoundary` in `src/main.tsx` logs the error and
   component stack only, then offers a reload. Never include plant data in logs.
 
+### Cloud session storage
+
+`src/lib/cloudAuth.ts` owns the session and `src/lib/sessionStore.ts` decides
+where it lives. The web build keeps tokens in memory plus tab-scoped
+`sessionStorage` only, so closing the tab signs the user out; `localStorage` is
+never written and any token left there by the earlier MVP is removed on load.
+
+Android persists the same session JSON so a true cold start stays signed in. The
+store is `EncryptedSharedPreferences` backed by an Android Keystore AES-256-GCM
+key (`android/app/src/main/java/nl/plantjes/app/SecureSessionPlugin.java`),
+exposed to the WebView through the hand-written `SecureSession` Capacitor plugin.
+`plantjes_session.xml` is excluded from Android backup and device transfer in
+`android/app/src/main/res/xml/backup_rules.xml` and
+`data_extraction_rules.xml`, and the release build keeps the plugin through a
+ProGuard rule. `getValidCloudSession()` hydrates the store before the first read,
+then refreshes an expired session through `POST /v1/auth/refresh`; a revoked
+token clears the store and returns the user to the login form. Logout and a
+successful password change clear it too, and a future in-app account deletion
+must call `clearCloudSession()` as part of its sign-out step.
+
 ### Self-hosted assets
 
 The app makes no third-party runtime requests. Optional cloud builds call only
