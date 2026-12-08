@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Download, KeyRound, LogIn, LogOut, Upload, UserRound, X } from 'lucide-react'
+import { Download, KeyRound, LogIn, LogOut, RefreshCw, Upload, UserRound, X } from 'lucide-react'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import type { CloudSyncStatus } from '../hooks/useCloudSync'
 import type { CloudPasswordChallenge, CloudSession } from '../lib/cloudAuth'
@@ -92,13 +92,23 @@ export function AccountDialog({
 
           {signedIn ? (
             <div className="account-dialog-login">
-              <p className="field-hint account-dialog-hint" aria-live="polite">
-                {cloudSync.syncing
-                  ? 'Syncing with the cloud…'
-                  : cloudSync.lastSyncedAt
-                    ? `Last synced ${new Date(cloudSync.lastSyncedAt).toLocaleTimeString()}.`
-                    : 'Cloud sync is starting.'}
-              </p>
+              <div className="account-dialog-sync">
+                <p className="field-hint account-dialog-hint" aria-live="polite">
+                  {cloudSync.syncing
+                    ? 'Syncing with the cloud…'
+                    : cloudSync.lastSyncedAt
+                      ? `Last synced ${new Date(cloudSync.lastSyncedAt).toLocaleTimeString()}.`
+                      : 'Cloud sync is starting.'}
+                </p>
+                <button
+                  type="button"
+                  className="button button-outline"
+                  disabled={cloudSync.syncing || cloudBusy}
+                  onClick={() => { void cloudSync.syncNow() }}
+                >
+                  <RefreshCw size={16} /> {cloudSync.syncing ? 'Syncing…' : 'Sync cloud DB'}
+                </button>
+              </div>
               {cloudSync.conflicts > 0 && (
                 <p className="field-hint account-dialog-hint">{cloudSync.conflicts} sync conflict(s) recorded.</p>
               )}

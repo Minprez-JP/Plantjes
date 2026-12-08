@@ -8,6 +8,7 @@ import {
   Leaf,
   PlantPot,
   Plus,
+  RefreshCw,
   Upload,
   UserRound,
   X,
@@ -706,6 +707,9 @@ function MobileAccountScreen({
             {cloudSync.conflicts > 0 && <p className="mobile-account-footnote">{cloudSync.conflicts} sync conflict(s) recorded.</p>}
             {cloudSync.error && <p className="mobile-account-footnote" role="alert">{cloudSync.error}</p>}
             <div className="mobile-account-actions">
+              <button type="button" className="mobile-account-action" disabled={cloudSync.syncing || cloudBusy} onClick={() => { void cloudSync.syncNow() }}>
+                <RefreshCw size={18} aria-hidden="true" /> {cloudSync.syncing ? 'Syncing…' : 'Sync cloud DB'}
+              </button>
               <button type="button" className="mobile-account-action" disabled={cloudBusy} onClick={() => { setLocalError(''); setResetOpen(true) }}>
                 <KeyRound size={18} aria-hidden="true" /> Reset password
               </button>

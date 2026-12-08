@@ -2352,6 +2352,18 @@ img {
   margin: 0;
 }
 
+.account-dialog-sync {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+.account-dialog-sync .account-dialog-hint {
+  flex: 1 1 12rem;
+}
+
 .account-login-form {
   grid-column: 1 / -1;
   display: grid;
