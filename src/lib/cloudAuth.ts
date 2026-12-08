@@ -266,6 +266,18 @@ export async function completeNewPasswordCloud(params: {
   clearCloudSession()
 }
 
+/**
+ * Change the signed-in user's password. The caller is responsible for revoking
+ * the refresh token and clearing local session state after success.
+ */
+export async function changePasswordCloud(token: string, newPassword: string): Promise<void> {
+  await apiRequest<{ ok?: boolean }>('/v1/auth/change-password', {
+    method: 'POST',
+    token,
+    body: { newPassword },
+  })
+}
+
 async function refreshTokens(session: CloudSession): Promise<CloudSession> {
   const data = await postJson<{ tokens: CloudTokens }>('/v1/auth/refresh', { refreshToken: session.tokens.refreshToken })
   const next: CloudSession = {

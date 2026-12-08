@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Download, LogIn, LogOut, Upload, UserRound, X } from 'lucide-react'
+import { Download, KeyRound, LogIn, LogOut, Upload, UserRound, X } from 'lucide-react'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import type { CloudSyncStatus } from '../hooks/useCloudSync'
 import type { CloudPasswordChallenge, CloudSession } from '../lib/cloudAuth'
@@ -19,15 +19,17 @@ interface AccountDialogProps {
   onLogin: (accountName: string, password: string) => Promise<boolean>
   onCompleteNewPassword: (newPassword: string) => Promise<boolean>
   onCancelPasswordChallenge: () => void
+  onChangePassword: (newPassword: string) => Promise<boolean>
   onLogout: () => Promise<void>
 }
 
 export function AccountDialog({
   onClose, onImport, onExport, cloudSession, cloudConfigured, cloudBusy, cloudError, cloudSync,
-  cloudPasswordChallenge, cloudNotice, onLogin, onCompleteNewPassword, onCancelPasswordChallenge, onLogout,
+  cloudPasswordChallenge, cloudNotice, onLogin, onCompleteNewPassword, onCancelPasswordChallenge, onChangePassword, onLogout,
 }: AccountDialogProps) {
-  // The challenge dialog owns Escape and focus while it is open.
-  const dialogRef = useDialogFocus<HTMLElement>(onClose, cloudPasswordChallenge === null)
+  // The challenge/reset dialog owns Escape and focus while it is open.
+  const [resetOpen, setResetOpen] = useState(false)
+  const dialogRef = useDialogFocus<HTMLElement>(onClose, cloudPasswordChallenge === null && !resetOpen)
   const [accountName, setAccountName] = useState('')
   const [password, setPassword] = useState('')
   const [localError, setLocalError] = useState('')
@@ -41,6 +43,12 @@ export function AccountDialog({
     setPassword('')
     setLocalError('')
   }, [cloudPasswordChallenge])
+
+  useEffect(() => {
+    // A successful reset signs out, so the nested dialog must not reopen on the
+    // next login. Closing it here also clears its stale fields.
+    if (!signedIn) setResetOpen(false)
+  }, [signedIn])
 
   return (
     <div
@@ -95,14 +103,24 @@ export function AccountDialog({
                 <p className="field-hint account-dialog-hint">{cloudSync.conflicts} sync conflict(s) recorded.</p>
               )}
               {cloudSync.error && <p className="field-hint account-dialog-error" role="alert">{cloudSync.error}</p>}
-              <button
-                type="button"
-                className="button button-outline"
-                disabled={cloudBusy}
-                onClick={() => { void onLogout() }}
-              >
-                <LogOut size={16} /> {cloudBusy ? 'Signing out…' : 'Log out'}
-              </button>
+              <div className="account-dialog-session-actions">
+                <button
+                  type="button"
+                  className="button button-outline"
+                  disabled={cloudBusy}
+                  onClick={() => { setLocalError(''); setResetOpen(true) }}
+                >
+                  <KeyRound size={16} /> Reset password
+                </button>
+                <button
+                  type="button"
+                  className="button button-outline"
+                  disabled={cloudBusy}
+                  onClick={() => { void onLogout() }}
+                >
+                  <LogOut size={16} /> {cloudBusy ? 'Signing out…' : 'Log out'}
+                </button>
+              </div>
             </div>
           ) : (
             <form
@@ -172,6 +190,17 @@ export function AccountDialog({
           error={cloudError}
           onSubmit={onCompleteNewPassword}
           onCancel={onCancelPasswordChallenge}
+        />
+      )}
+
+      {resetOpen && signedIn && (
+        <NewPasswordDialog
+          mode="reset"
+          accountName={cloudSession.account.accountName}
+          busy={cloudBusy}
+          error={cloudError}
+          onSubmit={onChangePassword}
+          onCancel={() => setResetOpen(false)}
         />
       )}
     </div>

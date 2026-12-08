@@ -94,4 +94,10 @@ describe('NewPasswordDialog', () => {
     expect(screen.getByRole('alert').textContent).toBe('Password does not meet the account password policy.')
     expect(screen.getByRole('button', { name: /saving/i }).hasAttribute('disabled')).toBe(true)
   })
+
+  it('explains the sign-out consequence in reset mode', () => {
+    renderDialog({ mode: 'reset' })
+
+    expect(screen.getByText(/After the change you will be signed out/i)).toBeTruthy()
+  })
 })

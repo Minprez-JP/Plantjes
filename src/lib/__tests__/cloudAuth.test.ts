@@ -77,6 +77,30 @@ describe('cloudAuth', () => {
     expect(auth.loadCloudSession()).toBeNull()
   })
 
+  it('changes the signed-in password with the ID token and keeps the session', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const auth = await importCloudAuth()
+    auth.saveCloudSession({
+      tokens: { idToken: 'id-token', accessToken: 'access', refreshToken: 'refresh', expiresIn: 3600 },
+      account: { accountId: '1', accountName: 'testuser' },
+      expiresAt: Date.now() + 3_600_000,
+    })
+
+    await auth.changePasswordCloud('id-token', 'new-password')
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.example.test/v1/auth/change-password',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ Authorization: 'Bearer id-token' }),
+        body: JSON.stringify({ newPassword: 'new-password' }),
+      }),
+    )
+    // The hook owns sign-out after a successful change; the lib call must not.
+    expect(auth.loadCloudSession()).not.toBeNull()
+  })
+
   it('clears legacy localStorage tokens on load', async () => {
     window.localStorage.setItem(SESSION_KEY, JSON.stringify({ legacy: true }))
     const auth = await importCloudAuth()

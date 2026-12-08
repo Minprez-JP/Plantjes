@@ -7,15 +7,16 @@ interface NewPasswordDialogProps {
   accountName: string
   busy: boolean
   error: string
+  mode?: 'first-login' | 'reset'
   onSubmit: (newPassword: string) => Promise<boolean>
   onCancel: () => void
 }
 
 /**
- * Shared new/confirm password dialog. It is used when Cognito requires a first
- * password and will be reused by the signed-in reset-password flow.
+ * Shared new/confirm password dialog. Used for the first-password challenge and
+ * for the signed-in reset-password flow.
  */
-export function NewPasswordDialog({ accountName, busy, error, onSubmit, onCancel }: NewPasswordDialogProps) {
+export function NewPasswordDialog({ accountName, busy, error, mode = 'first-login', onSubmit, onCancel }: NewPasswordDialogProps) {
   const dialogRef = useDialogFocus<HTMLElement>(onCancel)
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -78,8 +79,9 @@ export function NewPasswordDialog({ accountName, busy, error, onSubmit, onCancel
         </div>
 
         <p className="dialog-intro">
-          {accountName ? `${accountName} needs a new password before signing in.` : 'Your account needs a new password before signing in.'}
-          {' '}Choose a new password, then log in again.
+          {mode === 'reset'
+            ? `Choose a new password for ${accountName || 'this account'}. After the change you will be signed out and need to log in again.`
+            : `${accountName ? `${accountName} needs a new password before signing in.` : 'Your account needs a new password before signing in.'} Choose a new password, then log in again.`}
         </p>
 
         <form className="new-password-form" onSubmit={handleSubmit} noValidate>

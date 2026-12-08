@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  changePasswordCloud,
   clearCloudSession,
   completeNewPasswordCloud,
   getValidCloudSession,
@@ -25,6 +26,7 @@ export interface CloudAuthState {
   login: (accountName: string, password: string) => Promise<boolean>
   completeNewPassword: (newPassword: string) => Promise<boolean>
   cancelPasswordChallenge: () => void
+  changePassword: (newPassword: string) => Promise<boolean>
   logout: () => Promise<void>
   clearError: () => void
 }
@@ -161,6 +163,39 @@ export function useCloudAuth(enabled = true): CloudAuthState {
     }
   }, [session])
 
+  const changePassword = useCallback(async (newPassword: string) => {
+    if (!enabled || !session) return false
+    setBusy(true)
+    setError('')
+    setIssue(null)
+    try {
+      await changePasswordCloud(session.tokens.idToken, newPassword)
+
+      // Revoke the current refresh token and clear local/sync state. The
+      // backend also revoked Cognito sessions best-effort. Local sign-out must
+      // still complete even if revocation fails.
+      const refreshToken = session.tokens.refreshToken
+      const accountId = session.account.accountId ?? session.account.accountName
+      try {
+        if (refreshToken) await logoutCloud(refreshToken)
+        else clearCloudSession()
+      } catch {
+        clearCloudSession()
+      }
+      if (accountId) await clearCloudSyncData(accountId).catch(() => { /* local sign-out still succeeds */ })
+
+      setSession(null)
+      setPasswordChallenge(null)
+      setPasswordNotice('Password updated. Log in with your new password.')
+      return true
+    } catch (err) {
+      setError(friendlyError(err))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }, [enabled, session])
+
   return {
     session,
     configured: enabled && isCloudConfigured(),
@@ -173,6 +208,7 @@ export function useCloudAuth(enabled = true): CloudAuthState {
     login,
     completeNewPassword,
     cancelPasswordChallenge,
+    changePassword,
     logout,
     clearError,
   }

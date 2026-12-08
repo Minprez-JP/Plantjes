@@ -5,6 +5,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 const mocks = vi.hoisted(() => ({
   loginCloud: vi.fn(),
   completeNewPasswordCloud: vi.fn(),
+  changePasswordCloud: vi.fn(),
   getValidCloudSession: vi.fn(),
   logoutCloud: vi.fn(),
   clearCloudSession: vi.fn(),
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../../lib/cloudAuth', () => ({
+  changePasswordCloud: mocks.changePasswordCloud,
   clearCloudSession: mocks.clearCloudSession,
   completeNewPasswordCloud: mocks.completeNewPasswordCloud,
   getValidCloudSession: mocks.getValidCloudSession,
@@ -32,6 +34,7 @@ afterEach(cleanup)
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.getValidCloudSession.mockResolvedValue({ session: null, issue: null })
+  mocks.clearCloudSyncData.mockResolvedValue(undefined)
 })
 
 describe('useCloudAuth password challenge', () => {
@@ -129,5 +132,64 @@ describe('useCloudAuth password challenge', () => {
     expect(result.current.session).toEqual(session)
     expect(result.current.passwordChallenge).toBeNull()
     await waitFor(() => expect(result.current.configured).toBe(true))
+  })
+})
+
+describe('useCloudAuth signed-in password change', () => {
+  const session = {
+    tokens: { idToken: 'id', accessToken: 'access', refreshToken: 'refresh', expiresIn: 3600 },
+    account: { accountId: '1', accountName: 'testuser' },
+    expiresAt: Date.now() + 3_600_000,
+  }
+
+  async function signedInHook() {
+    // Restore an existing session rather than logging in, so the mount effect
+    // and the login call cannot race over session state.
+    mocks.getValidCloudSession.mockResolvedValue({ session, issue: null })
+    const hook = renderHook(() => useCloudAuth())
+    await waitFor(() => expect(hook.result.current.session).toEqual(session))
+    return hook
+  }
+
+  it('changes the password, revokes the session, and returns to the login form', async () => {
+    mocks.changePasswordCloud.mockResolvedValue(undefined)
+    mocks.logoutCloud.mockResolvedValue(undefined)
+    const { result } = await signedInHook()
+
+    let ok: boolean | undefined
+    await act(async () => { ok = await result.current.changePassword('new-password') })
+
+    expect(ok).toBe(true)
+    expect(mocks.changePasswordCloud).toHaveBeenCalledWith('id', 'new-password')
+    expect(mocks.logoutCloud).toHaveBeenCalledWith('refresh')
+    expect(mocks.clearCloudSyncData).toHaveBeenCalledWith('1')
+    expect(result.current.session).toBeNull()
+    expect(result.current.passwordNotice).toBe('Password updated. Log in with your new password.')
+  })
+
+  it('keeps the session and reports the error when the change fails', async () => {
+    mocks.changePasswordCloud.mockRejectedValue(new Error('Password does not meet the account password policy.'))
+    const { result } = await signedInHook()
+
+    let ok: boolean | undefined
+    await act(async () => { ok = await result.current.changePassword('short') })
+
+    expect(ok).toBe(false)
+    expect(result.current.session).toEqual(session)
+    expect(result.current.error).toBe('Password does not meet the account password policy.')
+    expect(mocks.logoutCloud).not.toHaveBeenCalled()
+  })
+
+  it('still signs out locally when refresh-token revocation fails', async () => {
+    mocks.changePasswordCloud.mockResolvedValue(undefined)
+    mocks.logoutCloud.mockRejectedValue(new Error('offline'))
+    const { result } = await signedInHook()
+
+    let ok: boolean | undefined
+    await act(async () => { ok = await result.current.changePassword('new-password') })
+
+    expect(ok).toBe(true)
+    expect(mocks.clearCloudSession).toHaveBeenCalled()
+    expect(result.current.session).toBeNull()
   })
 })

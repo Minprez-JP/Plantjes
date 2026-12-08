@@ -3,6 +3,7 @@ import {
   Check,
   Download,
   Droplets,
+  KeyRound,
   LayoutGrid,
   Leaf,
   PlantPot,
@@ -86,6 +87,7 @@ interface MobileShellProps {
   onCloudLogin: (accountName: string, password: string) => Promise<boolean>
   onCloudCompleteNewPassword: (newPassword: string) => Promise<boolean>
   onCloudCancelPasswordChallenge: () => void
+  onCloudChangePassword: (newPassword: string) => Promise<boolean>
   onCloudLogout: () => Promise<void>
   children: ReactNode
 }
@@ -117,6 +119,7 @@ export function MobileShell({
   onCloudLogin,
   onCloudCompleteNewPassword,
   onCloudCancelPasswordChallenge,
+  onCloudChangePassword,
   onCloudLogout,
   children,
 }: MobileShellProps) {
@@ -244,6 +247,7 @@ export function MobileShell({
               onLogin={onCloudLogin}
               onCompleteNewPassword={onCloudCompleteNewPassword}
               onCancelPasswordChallenge={onCloudCancelPasswordChallenge}
+              onChangePassword={onCloudChangePassword}
               onLogout={onCloudLogout}
             />
           )}
@@ -650,16 +654,18 @@ interface MobileAccountScreenProps {
   onLogin: (accountName: string, password: string) => Promise<boolean>
   onCompleteNewPassword: (newPassword: string) => Promise<boolean>
   onCancelPasswordChallenge: () => void
+  onChangePassword: (newPassword: string) => Promise<boolean>
   onLogout: () => Promise<void>
 }
 
 function MobileAccountScreen({
   plantCount, onImport, onExport, cloudSession, cloudConfigured, cloudBusy, cloudError, cloudSync,
-  cloudPasswordChallenge, cloudNotice, onLogin, onCompleteNewPassword, onCancelPasswordChallenge, onLogout,
+  cloudPasswordChallenge, cloudNotice, onLogin, onCompleteNewPassword, onCancelPasswordChallenge, onChangePassword, onLogout,
 }: MobileAccountScreenProps) {
   const [accountName, setAccountName] = useState('')
   const [password, setPassword] = useState('')
   const [localError, setLocalError] = useState('')
+  const [resetOpen, setResetOpen] = useState(false)
   const signedIn = cloudSession !== null
   const canLogin = cloudConfigured && !cloudBusy && accountName.trim().length > 0 && password.length > 0
 
@@ -669,6 +675,12 @@ function MobileAccountScreen({
     setPassword('')
     setLocalError('')
   }, [cloudPasswordChallenge])
+
+  useEffect(() => {
+    // A successful reset signs out, so the nested dialog must not reopen on the
+    // next login. Closing it here also clears its stale fields.
+    if (!signedIn) setResetOpen(false)
+  }, [signedIn])
 
   return (
     <section className="mobile-account-screen">
@@ -694,6 +706,9 @@ function MobileAccountScreen({
             {cloudSync.conflicts > 0 && <p className="mobile-account-footnote">{cloudSync.conflicts} sync conflict(s) recorded.</p>}
             {cloudSync.error && <p className="mobile-account-footnote" role="alert">{cloudSync.error}</p>}
             <div className="mobile-account-actions">
+              <button type="button" className="mobile-account-action" disabled={cloudBusy} onClick={() => { setLocalError(''); setResetOpen(true) }}>
+                <KeyRound size={18} aria-hidden="true" /> Reset password
+              </button>
               <button type="button" className="mobile-account-action is-primary" disabled={cloudBusy} onClick={() => { void onLogout() }}>
                 {cloudBusy ? 'Signing out…' : 'Log out'}
               </button>
@@ -747,6 +762,17 @@ function MobileAccountScreen({
           error={cloudError}
           onSubmit={onCompleteNewPassword}
           onCancel={onCancelPasswordChallenge}
+        />
+      )}
+
+      {resetOpen && signedIn && (
+        <NewPasswordDialog
+          mode="reset"
+          accountName={cloudSession.account.accountName}
+          busy={cloudBusy}
+          error={cloudError}
+          onSubmit={onChangePassword}
+          onCancel={() => setResetOpen(false)}
         />
       )}
     </section>

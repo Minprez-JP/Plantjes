@@ -103,6 +103,7 @@ function App() {
           onLogin={cloud.login}
           onCompleteNewPassword={cloud.completeNewPassword}
           onCancelPasswordChallenge={cloud.cancelPasswordChallenge}
+          onChangePassword={cloud.changePassword}
           onLogout={cloud.logout}
         />
       )}
@@ -190,6 +191,7 @@ function App() {
         onCloudLogin={cloud.login}
         onCloudCompleteNewPassword={cloud.completeNewPassword}
         onCloudCancelPasswordChallenge={cloud.cancelPasswordChallenge}
+        onCloudChangePassword={cloud.changePassword}
         onCloudLogout={cloud.logout}
       >
         {dialogs}
