@@ -15,6 +15,7 @@ const session: CloudSession = {
 
 function renderDialog(options: { signedIn?: boolean; syncing?: boolean; lastSyncedAt?: number | null } = {}) {
   const syncNow = vi.fn().mockResolvedValue(undefined)
+  const onLogout = vi.fn().mockResolvedValue(undefined)
   const cloudSync: CloudSyncStatus = {
     syncing: options.syncing ?? false,
     error: '',
@@ -40,11 +41,11 @@ function renderDialog(options: { signedIn?: boolean; syncing?: boolean; lastSync
       onCompleteNewPassword={vi.fn().mockResolvedValue(true)}
       onCancelPasswordChallenge={vi.fn()}
       onChangePassword={vi.fn().mockResolvedValue(true)}
-      onLogout={vi.fn().mockResolvedValue(undefined)}
+      onLogout={onLogout}
     />,
   )
 
-  return { syncNow }
+  return { syncNow, onLogout }
 }
 
 describe('AccountDialog cloud sync', () => {
@@ -69,5 +70,36 @@ describe('AccountDialog cloud sync', () => {
     renderDialog({ signedIn: false })
 
     expect(screen.queryByRole('button', { name: /sync cloud db/i })).toBeNull()
+  })
+})
+
+describe('AccountDialog sign-out confirmation', () => {
+  it('requires a second explicit step before deleting local data', () => {
+    const { onLogout } = renderDialog()
+
+    fireEvent.click(screen.getByRole('button', { name: /^log out$/i }))
+
+    expect(onLogout).not.toHaveBeenCalled()
+    expect(screen.getByText(/deletes the journal/i)).toBeTruthy()
+    expect(screen.getByRole('button', { name: /log out and delete local data/i })).toBeTruthy()
+  })
+
+  it('runs the sign-out only from the destructive step', () => {
+    const { onLogout } = renderDialog()
+
+    fireEvent.click(screen.getByRole('button', { name: /^log out$/i }))
+    fireEvent.click(screen.getByRole('button', { name: /log out and delete local data/i }))
+
+    expect(onLogout).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels the confirmation and keeps the session', () => {
+    const { onLogout } = renderDialog()
+
+    fireEvent.click(screen.getByRole('button', { name: /^log out$/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
+
+    expect(onLogout).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /^log out$/i })).toBeTruthy()
   })
 })

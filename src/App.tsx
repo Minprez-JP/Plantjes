@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Sun } from 'lucide-react'
 import { AccountDialog } from './components/AccountDialog'
 import { CareDialog } from './components/CareDialog'
@@ -11,12 +11,15 @@ import { NoteDialog } from './components/NoteDialog'
 import { OverviewStrip } from './components/OverviewStrip'
 import { PlantDialog } from './components/PlantDialog'
 import { SiteFooter } from './components/SiteFooter'
+import { SplashScreen } from './components/SplashScreen'
+import { StartWindow } from './components/StartWindow'
 import { TopBar } from './components/TopBar'
 import { useCloudAuth } from './hooks/useCloudAuth'
 import { useCloudSync } from './hooks/useCloudSync'
 import { usePlantJournal } from './hooks/usePlantJournal'
 import { listBackupLocations } from './lib/backup'
 import { formatToday } from './lib/dates'
+import { hasSyncedJournal } from './lib/localJournal'
 import { isNativeMobilePlatform } from './lib/platform'
 
 function App() {
@@ -61,14 +64,40 @@ function App() {
     closeImport,
     importJournal,
     reloadPlants,
+    clearJournalState,
     waterPlant,
     waterPlants,
     fertilizePlant,
     removePlant,
   } = usePlantJournal()
-  const cloud = useCloudAuth()
+  const cloud = useCloudAuth(true, clearJournalState)
   const cloudSync = useCloudSync(cloud.session, rows, cloud.ensureSession, true, reloadPlants)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [startChoice, setStartChoice] = useState<'local' | null>(null)
+  const [syncedJournal, setSyncedJournal] = useState(false)
+
+  const booting = cloud.configured && cloud.restoring
+  const gateOpen = cloud.configured && !cloud.restoring && cloud.session === null && startChoice === null
+
+  useEffect(() => {
+    // A restored or newly created session always wins over the local choice.
+    if (cloud.session) setStartChoice(null)
+  }, [cloud.session])
+
+  useEffect(() => {
+    // The account dialog cannot stay open behind the gate; close it so signing
+    // in from the start window does not reveal a stale dialog afterwards.
+    if (gateOpen) setAccountOpen(false)
+  }, [gateOpen])
+
+  useEffect(() => {
+    if (!gateOpen) return
+    let active = true
+    void hasSyncedJournal().then((value) => {
+      if (active) setSyncedJournal(value)
+    })
+    return () => { active = false }
+  }, [gateOpen])
 
   const backupLocationCount = useMemo(
     () => listBackupLocations(rows.map(({ plant }) => plant), locations).length,
@@ -162,44 +191,40 @@ function App() {
     </>
   )
 
-  if (isNativeMobile) {
-    return (
-      <MobileShell
-        rows={rows}
-        dueRows={dueRows}
-        dueFeedRows={dueFeedRows}
-        feedingTrackedCount={feedingTrackedCount}
-        loading={loading}
-        error={loadError || actionError}
-        onAddPlant={openNewPlant}
-        onEditPlant={openEditPlant}
-        onOpenCare={openCareDetails}
-        onOpenNote={openNote}
-        onWater={waterPlant}
-        onWaterMany={waterPlants}
-        onFertilize={fertilizePlant}
-        onDeletePlant={removePlant}
-        onImport={openImport}
-        onExport={openExport}
-        cloudSession={cloud.session}
-        cloudConfigured={cloud.configured}
-        cloudBusy={cloud.busy}
-        cloudError={cloud.error}
-        cloudSync={cloudSync}
-        cloudPasswordChallenge={cloud.passwordChallenge}
-        cloudNotice={cloud.passwordNotice}
-        onCloudLogin={cloud.login}
-        onCloudCompleteNewPassword={cloud.completeNewPassword}
-        onCloudCancelPasswordChallenge={cloud.cancelPasswordChallenge}
-        onCloudChangePassword={cloud.changePassword}
-        onCloudLogout={cloud.logout}
-      >
-        {dialogs}
-      </MobileShell>
-    )
-  }
-
-  return (
+  const journalShell = isNativeMobile ? (
+    <MobileShell
+      rows={rows}
+      dueRows={dueRows}
+      dueFeedRows={dueFeedRows}
+      feedingTrackedCount={feedingTrackedCount}
+      loading={loading}
+      error={loadError || actionError}
+      onAddPlant={openNewPlant}
+      onEditPlant={openEditPlant}
+      onOpenCare={openCareDetails}
+      onOpenNote={openNote}
+      onWater={waterPlant}
+      onWaterMany={waterPlants}
+      onFertilize={fertilizePlant}
+      onDeletePlant={removePlant}
+      onImport={openImport}
+      onExport={openExport}
+      cloudSession={cloud.session}
+      cloudConfigured={cloud.configured}
+      cloudBusy={cloud.busy}
+      cloudError={cloud.error}
+      cloudSync={cloudSync}
+      cloudPasswordChallenge={cloud.passwordChallenge}
+      cloudNotice={cloud.passwordNotice}
+      onCloudLogin={cloud.login}
+      onCloudCompleteNewPassword={cloud.completeNewPassword}
+      onCloudCancelPasswordChallenge={cloud.cancelPasswordChallenge}
+      onCloudChangePassword={cloud.changePassword}
+      onCloudLogout={cloud.logout}
+    >
+      {dialogs}
+    </MobileShell>
+  ) : (
     <div className="app-shell">
       <TopBar onAddPlant={openNewPlant} onOpenAccount={openAccount} cloudSignedIn={cloud.session !== null} />
 
@@ -243,6 +268,26 @@ function App() {
 
       {dialogs}
     </div>
+  )
+
+  return (
+    <>
+      {booting ? null : gateOpen ? (
+        <StartWindow
+          busy={cloud.busy}
+          error={cloud.error}
+          notice={cloud.passwordNotice}
+          offline={cloud.issue === 'offline'}
+          hasSyncedJournal={syncedJournal}
+          challenge={cloud.passwordChallenge}
+          onLogin={cloud.login}
+          onCompleteNewPassword={cloud.completeNewPassword}
+          onCancelPasswordChallenge={cloud.cancelPasswordChallenge}
+          onUseLocal={() => setStartChoice('local')}
+        />
+      ) : journalShell}
+      {isNativeMobile && <SplashScreen ready={!loading && !cloud.restoring} />}
+    </>
   )
 }
 
