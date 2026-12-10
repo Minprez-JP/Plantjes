@@ -106,6 +106,7 @@ function makeJournal(overrides: Partial<PlantJournal> = {}): PlantJournal {
     closeImport: vi.fn(),
     importJournal: vi.fn().mockResolvedValue(true),
     reloadPlants: vi.fn().mockResolvedValue(undefined),
+    clearJournalState: vi.fn(),
     waterPlant: vi.fn().mockResolvedValue(undefined),
     waterPlants: vi.fn().mockResolvedValue(true),
     fertilizePlant: vi.fn().mockResolvedValue(undefined),
@@ -121,6 +122,9 @@ beforeEach(() => {
   vi.mocked(usePlantJournal).mockReturnValue(journal)
   vi.mocked(isNativeMobilePlatform).mockReturnValue(false)
   window.history.replaceState(null, '', '/')
+  // Vitest loads .env.local. Most tests exercise the journal shell, so keep the
+  // default local-only and let the start-window test opt back into cloud mode.
+  setCloudApiBaseForTests('')
 })
 
 afterEach(() => {
@@ -274,6 +278,19 @@ describe('App platform shell', () => {
 
     expect(journal.openImport).toHaveBeenCalledTimes(1)
     expect(journal.openExport).toHaveBeenCalledTimes(1)
+  })
+
+  it('holds the journal behind the start window until a choice is made', async () => {
+    setCloudApiBaseForTests('https://cloud.example.test')
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: /your plant journal/i })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /open plant filters/i })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /^use local$/i }))
+
+    expect(await screen.findByRole('heading', { name: /your plants/i })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: /your plant journal/i })).toBeNull()
   })
 
   it('restores the selected screen from the hash', () => {

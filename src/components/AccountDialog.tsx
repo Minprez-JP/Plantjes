@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Download, KeyRound, LogIn, LogOut, RefreshCw, Upload, UserRound, X } from 'lucide-react'
+import { Download, KeyRound, LogOut, RefreshCw, Upload, UserRound, X } from 'lucide-react'
 import { useDialogFocus } from '../hooks/useDialogFocus'
+import { useLogoutConfirm } from '../hooks/useLogoutConfirm'
 import type { CloudSyncStatus } from '../hooks/useCloudSync'
 import type { CloudPasswordChallenge, CloudSession } from '../lib/cloudAuth'
+import { CloudSignInForm } from './CloudSignInForm'
 import { NewPasswordDialog } from './NewPasswordDialog'
 
 interface AccountDialogProps {
@@ -30,25 +32,23 @@ export function AccountDialog({
   // The challenge/reset dialog owns Escape and focus while it is open.
   const [resetOpen, setResetOpen] = useState(false)
   const dialogRef = useDialogFocus<HTMLElement>(onClose, cloudPasswordChallenge === null && !resetOpen)
-  const [accountName, setAccountName] = useState('')
-  const [password, setPassword] = useState('')
-  const [localError, setLocalError] = useState('')
+  const {
+    confirming: logoutConfirming,
+    confirmRef: logoutConfirmRef,
+    request: requestLogout,
+    cancel: cancelLogout,
+  } = useLogoutConfirm()
 
   const signedIn = cloudSession !== null
-  const canLogin = cloudConfigured && !cloudBusy && accountName.trim().length > 0 && password.length > 0
-
-  useEffect(() => {
-    if (!cloudPasswordChallenge) return
-    // The temporary password is no longer useful once the challenge is shown.
-    setPassword('')
-    setLocalError('')
-  }, [cloudPasswordChallenge])
 
   useEffect(() => {
     // A successful reset signs out, so the nested dialog must not reopen on the
     // next login. Closing it here also clears its stale fields.
-    if (!signedIn) setResetOpen(false)
-  }, [signedIn])
+    if (!signedIn) {
+      setResetOpen(false)
+      cancelLogout()
+    }
+  }, [signedIn, cancelLogout])
 
   return (
     <div
@@ -113,67 +113,63 @@ export function AccountDialog({
                 <p className="field-hint account-dialog-hint">{cloudSync.conflicts} sync conflict(s) recorded.</p>
               )}
               {cloudSync.error && <p className="field-hint account-dialog-error" role="alert">{cloudSync.error}</p>}
-              <div className="account-dialog-session-actions">
-                <button
-                  type="button"
-                  className="button button-outline"
-                  disabled={cloudBusy}
-                  onClick={() => { setLocalError(''); setResetOpen(true) }}
-                >
-                  <KeyRound size={16} /> Reset password
-                </button>
-                <button
-                  type="button"
-                  className="button button-outline"
-                  disabled={cloudBusy}
-                  onClick={() => { void onLogout() }}
-                >
-                  <LogOut size={16} /> {cloudBusy ? 'Signing out…' : 'Log out'}
-                </button>
-              </div>
+              {logoutConfirming ? (
+                <div className="account-dialog-logout-confirm">
+                  <p className="field-hint account-dialog-warning" role="alert">
+                    This deletes the journal, photos and sync history saved on this device.
+                    Export a backup first if you need it.
+                  </p>
+                  <div className="account-dialog-session-actions">
+                    <button
+                      ref={logoutConfirmRef}
+                      type="button"
+                      className="button button-danger"
+                      disabled={cloudBusy}
+                      onClick={() => { cancelLogout(); void onLogout() }}
+                    >
+                      <LogOut size={16} /> {cloudBusy ? 'Signing out…' : 'Log out and delete local data'}
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-outline"
+                      disabled={cloudBusy}
+                      onClick={cancelLogout}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="account-dialog-session-actions">
+                  <button
+                    type="button"
+                    className="button button-outline"
+                    disabled={cloudBusy}
+                    onClick={() => setResetOpen(true)}
+                  >
+                    <KeyRound size={16} /> Reset password
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-outline"
+                    disabled={cloudBusy}
+                    onClick={requestLogout}
+                  >
+                    <LogOut size={16} /> {cloudBusy ? 'Signing out…' : 'Log out'}
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
-            <form
-              className="account-login-form"
-              onSubmit={(event) => {
-                event.preventDefault()
-                setLocalError('')
-                if (!cloudConfigured) {
-                  setLocalError('Cloud sync is not configured for this app build.')
-                  return
-                }
-                void onLogin(accountName, password).then((ok) => {
-                  if (ok) { setPassword(''); setLocalError('') }
-                })
-              }}
-            >
-              <label className="field">
-                <span>Account name</span>
-                <input
-                  type="text"
-                  autoComplete="username"
-                  value={accountName}
-                  onChange={(e) => setAccountName(e.target.value)}
-                  disabled={cloudBusy}
-                />
-              </label>
-              <label className="field">
-                <span>Password</span>
-                <input
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={cloudBusy}
-                />
-              </label>
-              {cloudNotice && <p className="field-hint account-dialog-success" role="status" aria-live="polite">{cloudNotice}</p>}
-              {(localError || cloudError) && <p className="field-hint account-dialog-error" role="alert">{localError || cloudError}</p>}
-              {!cloudConfigured && <p className="field-hint account-dialog-hint">Cloud sync is not configured for this app build.</p>}
-              <button type="submit" className="button button-primary account-dialog-login" disabled={!canLogin}>
-                <LogIn size={16} /> {cloudBusy ? 'Signing in…' : 'Log in'}
-              </button>
-            </form>
+            <CloudSignInForm
+              variant="dialog"
+              configured={cloudConfigured}
+              busy={cloudBusy}
+              error={cloudError}
+              notice={cloudNotice}
+              resetSignal={cloudPasswordChallenge}
+              onLogin={onLogin}
+            />
           )}
         </div>
 

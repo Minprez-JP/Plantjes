@@ -12,10 +12,12 @@ import {
   type CloudPasswordChallenge,
   type CloudSession,
 } from '../lib/cloudAuth'
-import { clearCloudSyncData } from '../lib/cloudSync'
+import { clearLocalJournal } from '../lib/localJournal'
 
 export interface CloudAuthState {
   session: CloudSession | null
+  /** True until the persisted session has been read once on this page load. */
+  restoring: boolean
   configured: boolean
   busy: boolean
   error: string
@@ -38,8 +40,17 @@ function friendlyError(err: unknown): string {
   return err instanceof Error ? err.message : 'Cloud sign-in failed.'
 }
 
-export function useCloudAuth(enabled = true): CloudAuthState {
+/**
+ * @param enabled False in the local-only mobile build.
+ * @param onLocalDataCleared Called after a sign-out wipes the journal so the
+ *   journal hook can drop its in-memory rows and dialogs.
+ */
+export function useCloudAuth(
+  enabled = true,
+  onLocalDataCleared?: () => void | Promise<void>,
+): CloudAuthState {
   const [session, setSession] = useState<CloudSession | null>(null)
+  const [restoring, setRestoring] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [issue, setIssue] = useState<CloudAuthIssue>(null)
@@ -50,19 +61,39 @@ export function useCloudAuth(enabled = true): CloudAuthState {
     let active = true
     if (!enabled) {
       setSession(null)
+      setRestoring(false)
       setError('Cloud sign-in is available in the web app, not in the Android app.')
       return () => { active = false }
     }
 
-    void getValidCloudSession().then((result) => {
-      if (!active) return
-      setSession(result.session)
-      setIssue(result.issue)
-      if (result.issue === 'revoked') setError('Your cloud session was revoked. Please sign in again.')
-      if (result.issue === 'offline') setError('Cloud sign-in could not be refreshed while offline. Local mode is still available.')
-    })
+    void getValidCloudSession()
+      .then((result) => {
+        if (!active) return
+        setSession(result.session)
+        setIssue(result.issue)
+        if (result.issue === 'revoked') setError('Your cloud session was revoked. Please sign in again.')
+        if (result.issue === 'offline') setError('Cloud sign-in could not be refreshed while offline. Local mode is still available.')
+      })
+      .catch(() => {
+        // A failed restore is treated as signed out; the start window still
+        // offers local data instead of blocking the app on a broken store.
+        if (active) setSession(null)
+      })
+      .finally(() => {
+        if (active) setRestoring(false)
+      })
     return () => { active = false }
   }, [enabled])
+
+  const wipeLocalJournal = useCallback(async () => {
+    try {
+      await clearLocalJournal()
+      await onLocalDataCleared?.()
+    } catch {
+      // The session is already cleared. A storage failure must not keep the
+      // user signed in or prevent the sign-out from completing.
+    }
+  }, [onLocalDataCleared])
 
   const clearError = useCallback(() => {
     setError('')
@@ -147,21 +178,21 @@ export function useCloudAuth(enabled = true): CloudAuthState {
     setPasswordChallenge(null)
     setPasswordNotice('')
     const refreshToken = session?.tokens.refreshToken
-    const accountId = session?.account.accountId ?? session?.account.accountName
     try {
       if (refreshToken) await logoutCloud(refreshToken)
       else clearCloudSession()
-      if (accountId) await clearCloudSyncData(accountId)
     } catch {
       // Local sign-out must always succeed even when the cloud is unreachable.
       clearCloudSession()
-      if (accountId) await clearCloudSyncData(accountId).catch(() => { /* local sign-out still succeeds */ })
       setIssue('offline')
     } finally {
+      // A shared device must not keep plants, photos or local sync state after
+      // sign-out, so the journal is always wiped here rather than per account.
+      await wipeLocalJournal()
       setSession(null)
       setBusy(false)
     }
-  }, [session])
+  }, [session, wipeLocalJournal])
 
   const changePassword = useCallback(async (newPassword: string) => {
     if (!enabled || !session) return false
@@ -175,14 +206,13 @@ export function useCloudAuth(enabled = true): CloudAuthState {
       // backend also revoked Cognito sessions best-effort. Local sign-out must
       // still complete even if revocation fails.
       const refreshToken = session.tokens.refreshToken
-      const accountId = session.account.accountId ?? session.account.accountName
       try {
         if (refreshToken) await logoutCloud(refreshToken)
         else clearCloudSession()
       } catch {
         clearCloudSession()
       }
-      if (accountId) await clearCloudSyncData(accountId).catch(() => { /* local sign-out still succeeds */ })
+      await wipeLocalJournal()
 
       setSession(null)
       setPasswordChallenge(null)
@@ -194,10 +224,11 @@ export function useCloudAuth(enabled = true): CloudAuthState {
     } finally {
       setBusy(false)
     }
-  }, [enabled, session])
+  }, [enabled, session, wipeLocalJournal])
 
   return {
     session,
+    restoring,
     configured: enabled && isCloudConfigured(),
     busy,
     error,

@@ -82,6 +82,7 @@ export interface PlantJournal {
   closeImport: () => void
   importJournal: (backup: ParsedPlantjesSuccess) => Promise<boolean>
   reloadPlants: () => Promise<void>
+  clearJournalState: () => void
   waterPlant: (plant: Plant) => Promise<void>
   waterPlants: (plants: readonly Plant[]) => Promise<boolean>
   fertilizePlant: (plant: Plant) => Promise<void>
@@ -153,6 +154,29 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
     } catch {
       // Keep the in-memory collection if a re-read fails.
     }
+  }, [])
+
+  /**
+   * Drop every in-memory journal reference after the database was wiped on
+   * sign-out. The rows, photos and open editors belong to the signed-out
+   * account and must not survive on a shared device.
+   */
+  const clearJournalState = useCallback(() => {
+    setPlants([])
+    setLocations([])
+    setFormOpen(false)
+    setEditingPlant(null)
+    setCarePlant(null)
+    setNotePlant(null)
+    setExportOpen(false)
+    setImportOpen(false)
+    setSaveError('')
+    setCareError('')
+    setNoteError('')
+    setExportError('')
+    setImportError('')
+    setActionError('')
+    setLoadError('')
   }, [])
 
   const openNewPlant = useCallback(() => {
@@ -511,6 +535,7 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
     closeImport,
     importJournal,
     reloadPlants,
+    clearJournalState,
     waterPlant,
     waterPlants,
     fertilizePlant,
