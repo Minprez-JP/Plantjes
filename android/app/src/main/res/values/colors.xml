@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Cold-start splash: cream canvas with the green plant-pot mark. -->
+    <color name="splash_background">#FFFEFA</color>
+    <color name="splash_icon_background">#2E694D</color>
+</resources>

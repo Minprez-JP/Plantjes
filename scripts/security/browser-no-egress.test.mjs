@@ -403,6 +403,14 @@ beforeAll(async () => {
   const loaded = client.waitFor('Page.loadEventFired')
   await client.send('Page.navigate', { url: `${origin}/` })
   await loaded
+  // A cloud build opens on the cold-start window and renders nothing personal
+  // until a choice is made. Choosing local is a purely local step.
+  await waitForExpression(
+    `document.body.innerText.includes('Your plant journal') || document.body.innerText.includes('Account')`,
+  )
+  if (await evaluate(`document.body.innerText.includes('Your plant journal')`)) {
+    await clickButton('Use local')
+  }
   await waitForExpression(`document.body.innerText.includes('Account')`)
 }, 120_000)
 

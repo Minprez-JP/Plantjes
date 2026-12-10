@@ -190,6 +190,19 @@ img {
   outline-offset: 2px;
 }
 
+/* Hides a control visually while keeping it in the accessibility tree. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* =========================================================================
    Shared type patterns
    ========================================================================= */
@@ -345,6 +358,19 @@ img {
 .button-outline:hover {
   background: var(--green-tint);
   border-color: var(--green-soft);
+}
+
+.button-danger {
+  padding: 8px 14px;
+  color: var(--on-accent);
+  background: var(--coral-ink);
+  border-color: var(--coral-ink);
+  font-size: var(--text-md);
+}
+
+.button-danger:hover {
+  background: var(--coral);
+  border-color: var(--coral);
 }
 
 .button-quiet {
@@ -2219,6 +2245,20 @@ img {
   font-weight: var(--weight-medium);
 }
 
+.image-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.image-picker-message {
+  margin: 0;
+  color: var(--coral-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
 .form-error {
   display: flex;
   align-items: flex-start;
@@ -2352,6 +2392,18 @@ img {
   margin: 0;
 }
 
+.account-dialog-sync {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+.account-dialog-sync .account-dialog-hint {
+  flex: 1 1 12rem;
+}
+
 .account-login-form {
   grid-column: 1 / -1;
   display: grid;
@@ -2390,6 +2442,22 @@ img {
   gap: var(--space-2);
 }
 
+.account-dialog-session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.account-dialog-logout-confirm {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.account-dialog-warning {
+  color: var(--coral-ink);
+  margin: 0;
+}
+
 @media (max-width: 680px) {
   .account-dialog-card {
     grid-template-columns: auto 1fr;
@@ -2403,6 +2471,59 @@ img {
   .account-dialog-login {
     width: 100%;
   }
+}
+
+.new-password-dialog {
+  width: min(520px, 100%);
+}
+
+.new-password-form {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5) 0 var(--space-6);
+}
+
+.password-input {
+  position: relative;
+  display: flex;
+}
+
+.password-input input {
+  padding-right: 52px;
+}
+
+.password-visibility {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  color: var(--text-subtle);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  transform: translateY(-50%);
+}
+
+.password-visibility:hover {
+  color: var(--ink);
+  background: var(--green-tint);
+}
+
+.new-password-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.account-dialog-success,
+.mobile-account-success {
+  color: var(--green);
+  margin: 0;
 }
 
 .backup-form {
@@ -2518,6 +2639,213 @@ img {
 }
 
 /* =========================================================================
+   Start window
+   ========================================================================= */
+
+/* Cold-start gate shown when the app is not signed in. It covers the journal
+   completely so a shared device never paints the previous account's rows. */
+.start-window {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding:
+    calc(var(--space-6) + env(safe-area-inset-top, 0px))
+    calc(var(--space-6) + env(safe-area-inset-right, 0px))
+    calc(var(--space-6) + env(safe-area-inset-bottom, 0px))
+    calc(var(--space-6) + env(safe-area-inset-left, 0px));
+  background: var(--canvas);
+}
+
+.start-window-card {
+  width: min(430px, 100%);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-6) var(--space-6);
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.start-window-mark {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  color: var(--on-accent);
+  background: var(--green);
+  border-radius: var(--radius-round);
+  box-shadow: var(--shadow-card);
+}
+
+.start-window-card .eyebrow {
+  margin: 0;
+}
+
+.start-window-card h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-5xl);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+}
+
+.start-window-intro {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-lg);
+  line-height: var(--leading-normal);
+}
+
+.start-window-actions {
+  width: 100%;
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.start-window-primary,
+.start-window-secondary {
+  width: 100%;
+  min-height: 48px;
+  justify-content: center;
+}
+
+.start-window-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+}
+
+.start-window-note {
+  width: 100%;
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+  text-align: left;
+}
+
+.start-window-note.is-error {
+  color: var(--coral-ink);
+  background: var(--coral-soft);
+}
+
+.start-window-note.is-warning {
+  color: var(--ink-soft);
+  background: var(--gold-soft);
+}
+
+.start-window-form {
+  width: 100%;
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  text-align: left;
+}
+
+.start-window-form .field {
+  display: grid;
+  gap: 6px;
+}
+
+.start-window-form .field > span {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-soft);
+}
+
+.start-window-submit,
+.start-window-back {
+  width: 100%;
+  justify-content: center;
+}
+
+/* =========================================================================
+   Splash
+   ========================================================================= */
+
+/* Android-only cold-start overlay that continues the native system splash. */
+.splash-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-6);
+  color: var(--ink);
+  text-align: center;
+  background: var(--surface);
+  transition: opacity 320ms ease;
+}
+
+.splash-screen.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.splash-mark {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  color: var(--on-accent);
+  background: var(--green);
+  border-radius: var(--radius-round);
+  box-shadow: var(--shadow-card);
+}
+
+.splash-wordmark {
+  font-family: var(--font-display);
+  font-size: var(--text-6xl);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+}
+
+.splash-progress {
+  width: 168px;
+  height: 4px;
+  overflow: hidden;
+  background: var(--line-soft);
+  border-radius: var(--radius-round);
+}
+
+.splash-progress-fill {
+  display: block;
+  width: 42%;
+  height: 100%;
+  background: var(--green);
+  border-radius: inherit;
+  animation: splash-load 1400ms ease-in-out infinite;
+}
+
+.splash-version {
+  color: var(--text-subtle);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  letter-spacing: .04em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-screen {
+    transition: none;
+  }
+
+  .splash-progress-fill {
+    width: 100%;
+    opacity: .45;
+    animation: none;
+  }
+}
+
+/* =========================================================================
    Motion
    ========================================================================= */
 
@@ -2549,6 +2877,18 @@ img {
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes splash-load {
+  0% {
+    transform: translateX(-110%);
+  }
+  55% {
+    transform: translateX(60%);
+  }
+  100% {
+    transform: translateX(260%);
   }
 }
 

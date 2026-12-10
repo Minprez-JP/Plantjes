@@ -15,7 +15,7 @@ Cloud sync is optional and active only when a browser or opt-in Android build is
 When cloud sync is used, Plantjes sends data needed to provide the service to Plantjes-controlled cloud endpoints over HTTPS, including:
 
 - Account identifiers: account name, internal account ID, Cognito subject/token claims required for authentication.
-- Authentication data: sign-in requests, refresh/logout requests, and issued tokens. The app uses memory plus tab-scoped session storage for the cloud session; it no longer persists tokens in `localStorage`.
+- Authentication data: sign-in requests, refresh/logout requests, and issued tokens. The web app keeps the cloud session in memory plus tab-scoped session storage, never in `localStorage`, so closing the tab signs you out. The Android app stores the session in an encrypted, app-private store backed by the Android Keystore so you stay signed in across restarts; that store is excluded from Android backup and device transfer and is cleared on sign-out, password change or token revocation.
 - Journal sync data: supported plant fields, notes, and photo object keys included in sync payloads, plus sync metadata (IDs, revisions, timestamps, conflict data). Locations are currently stored as plant text; separate location/care-event records and photo Blobs themselves are not part of the JSON sync payload.
 - Photos: when you are signed in and photo sync is configured, the app uploads the plant photo to Plantjes-controlled S3 storage using a short-lived presigned URL. Other signed-in devices download it through a short-lived signed CloudFront URL and cache the image locally.
 - Operational metadata: request timestamps, error status, and audit events needed for security and reliability.
@@ -30,7 +30,7 @@ Plantjes cloud currently does **not** require email or phone number. It does **n
 ## Retention and deletion
 
 - Local data remains on your device until you delete it or clear app/browser storage.
-- Cloud data retention/deletion controls are being implemented as part of the cloud migration. Until account deletion is fully available in-app, contact the maintainer for account/data deletion requests. Signing out clears tab-scoped cloud tokens and local sync outbox/snapshot metadata.
+- Cloud data retention/deletion controls are being implemented as part of the cloud migration. Until account deletion is fully available in-app, contact the maintainer for account/data deletion requests. Signing out clears the stored cloud session and local sync outbox/snapshot metadata.
 - Removing a plant photo clears its cloud key and the cached copy on syncing devices. Uploaded photo objects may remain in cloud storage until account/data deletion is available; abandoned pending uploads expire after 7 days.
 
 ## Security

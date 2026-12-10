@@ -66,9 +66,10 @@ Impact checklist:
 1. Does the change affect the bundled React output or `index.html` CSP?
 2. Does it change Dexie schema, import/export validation or photo blob handling?
 3. Does it add a dependency, runtime request, font, CDN asset or permission need?
-4. Does it conflict with Capacitor config, Android manifests or local asset loading?
-5. Does it change a security control or alert suppression rationale?
-6. Does the migration/change log need a new row?
+4. Does it change on-device storage, backup/data-extraction rules or any persisted credential?
+5. Does it conflict with Capacitor config, Android manifests or local asset loading?
+6. Does it change a security control or alert suppression rationale?
+7. Does the migration/change log need a new row?
 
 Rule: platform-specific behaviour stays in `android/`/`ios/`. No third-party egress is allowed. The opt-in `mobile-cloud` build may reach only the configured Plantjes HTTPS API; document and test any networking/permission change in issue #45 and the risk log.
 

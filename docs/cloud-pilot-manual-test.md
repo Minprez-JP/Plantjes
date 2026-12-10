@@ -30,12 +30,16 @@ The pilot syncs supported plant fields and plant photos between browser/Android 
 
 **Pass:** correct login succeeds; incorrect login fails generically; no credential/token is exposed in UI, console, or test evidence.
 
+> Passed: correct login succeeds, and the same account works across two devices.
+
 ## B. First-device push
 
 1. In profile A, add a uniquely named plant, for example `Cloud Pilot <date>-A`.
 2. Include ordinary supported fields: species, location text, watering interval, notes, and one care detail.
 3. Add a plant photo. Confirm the photo preview appears and the local save succeeds.
+> Passed through this point.
 4. Wait for the account sync status to report completion. If it reports an error, record only the error code/status, not the request body or token.
+> Use the account window's **Sync cloud DB** action and wait for the status line to report the last sync time.
 5. Edit the plant's note and save. Wait for sync completion again.
 6. Reload profile A and confirm the plant, photo, and edit remain present locally.
 
@@ -110,7 +114,50 @@ Never paste token-bearing curl commands or full request/response bodies into the
 
 **Pass:** one photo per plant round-trips between profiles, removal propagates, type/size limits are enforced before upload, and the app contacts only the configured upload and delivery origins.
 
-Cloud object lifecycle is not account-deletion complete: removing a photo clears its plant metadata and local cache, and abandoned pending uploads expire after 7 days, but already-uploaded objects may remain until a later cleanup feature ships. Report that as a known pilot gap, not as photo-sync failure.
+Cloud object lifecycle is not account-deletion complete. A photo referenced by a plant is kept for the lifetime of the account and is never expired for inactivity; an upload that is never referenced is removed after 7 days. Removing a photo clears its plant reference and local cache, but the previously referenced object remains until account deletion ships. Report the last point as a known pilot gap, not as photo-sync failure.
+
+## J. Android stay signed in (#124)
+
+1. Build and install the cloud APK, then sign in.
+2. Back out of the app, swipe it away from recents, and reopen it. Confirm it opens signed in and syncs without asking for credentials.
+3. Force-stop the app from Android settings, reopen it, and confirm the same.
+4. Reboot the device or emulator, reopen the app, and confirm the same.
+5. Background and foreground the app. Confirm the session is retained.
+6. Enable airplane mode, force-stop, and reopen. Confirm the app stays signed in and reports an offline refresh instead of signing out.
+7. Change the password on another device, then reopen the app online. Confirm it returns to the login form with a clear notice.
+8. Log out, force-stop, and reopen. Confirm the app stays signed out.
+9. Confirm `plantjes_session.xml` is excluded from Android backup and device transfer (inspect the extraction rules or a backup/transfer export).
+
+**Pass:** a cold start stays signed in; revocation and logout clear the stored session; the session store is excluded from backup and transfer; and no token appears in WebView `localStorage`.
+
+**Note:** Android persists the cloud session in an encrypted, Keystore-backed store. The web build still keeps it in memory plus `sessionStorage`.
+
+## K. Android cold start and photo chooser (#128, #129)
+
+1. Force-stop and reopen the cloud APK. Confirm the native splash hands off to the cream overlay with the plant-pot mark, an animated loading bar, and `version 1.5.0`, then reveals the journal without a long pause.
+2. Turn on **Remove animations** in Android accessibility settings, force-stop, and reopen. Confirm the overlay does not animate and disappears cleanly.
+3. Edit a plant, open **Picture**, and confirm there is one **Change image** button with the camera icon and no separate **Take photo**, rationale, or **Continue** step.
+4. Tap **Change image** and confirm one Android chooser offers both the gallery and the camera. Choose a gallery photo, confirm the preview, and save.
+5. Repeat with the camera entry. Confirm the photo is accepted without a permission prompt, and Android app info lists no Camera permission for Plantjes.
+6. Cancel the chooser and confirm the current photo is unchanged. Try an unsupported format and a file over 15 MB; confirm the message is announced and the form still saves.
+
+**Pass:** the cold start shows the branded splash and version, reduced motion is respected, and one styled button opens the combined gallery/camera chooser without any camera or storage permission.
+
+## L. Shared device: sign-out wipe and start window (#130)
+
+1. On a cloud build, sign in and add a uniquely named plant with a photo.
+2. In the Account dialog or mobile Account screen, tap **Log out** once. Confirm it asks again with **Log out and delete data** and a warning, and that the first tap does not sign out.
+3. Tap **Cancel**. Confirm the session and journal remain. Repeat, then wait about six seconds without acting; confirm the confirm state reverts on its own. Repeat once more and switch tabs or apps; confirm it also reverts.
+4. Confirm **Log out and delete data**. Confirm the app returns to the start window, the plant is gone, and no photo or note is visible or announced.
+5. Force-stop and reopen. Confirm the start window still appears. Choose **Use local** and confirm the journal is empty.
+6. Add a local plant, force-stop and reopen, and choose **Use local** again. Confirm the local plant is kept across restarts.
+7. Sign in with the cloud account from step 1. Confirm the cloud journal loads with the original plant and photo, and sync completes.
+8. Export a `.plantjes` backup, then reset the password from the Account surface. Confirm the password change signs out and wipes the local journal like sign-out.
+9. On the web, sign in, close the tab without logging out, and open the app again. Confirm the start window appears, warns that the device holds a journal from a previous cloud sign-in, and that **Use local** opens that copy.
+10. Confirm the start window exposes only **Sign in** and **Use local** to a screen reader, and that the app renders no plant names, photos or counts before a choice.
+11. On Android, inspect the backup and device-transfer rules or a transfer export. Confirm `app_webview/` and `plantjes_session.xml` are excluded.
+
+**Pass:** sign-out and password change delete the local journal and sync history; the two-step confirm always reverts; every signed-out cold start gates the journal behind **Sign in** / **Use local**; the local journal survives restarts; and the WebView data and session are excluded from Android backup.
 
 ## Results to record
 

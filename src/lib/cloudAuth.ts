@@ -1,3 +1,10 @@
+import {
+  clearLegacyWebSession,
+  readPersistedSession,
+  removePersistedSession,
+  writePersistedSession,
+} from './sessionStore'
+
 export interface CloudTokens {
   idToken: string
   accessToken: string
@@ -14,6 +21,25 @@ export interface CloudSession {
   tokens: CloudTokens
   account: CloudAccount
   expiresAt: number
+}
+
+/**
+ * Returned by login when Cognito needs the user to replace a temporary or
+ * first password. The session string is Cognito's challenge continuation
+ * token; it is short-lived and must only be sent back to the completion route.
+ */
+export interface CloudPasswordChallenge {
+  challenge: 'NEW_PASSWORD_REQUIRED'
+  session: string
+  accountName: string
+}
+
+export type CloudLoginResult = CloudSession | CloudPasswordChallenge
+
+export const MAX_NEW_PASSWORD_LENGTH = 256
+
+export function isPasswordChallenge(value: CloudLoginResult): value is CloudPasswordChallenge {
+  return (value as CloudPasswordChallenge).challenge === 'NEW_PASSWORD_REQUIRED'
 }
 
 export interface CloudAuthError {
@@ -37,15 +63,20 @@ export interface ApiRequestOptions {
 
 const API_BASE = ((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_PLANTJES_API_BASE ?? '').replace(/\/$/, '')
 let runtimeApiBase = API_BASE
-const SESSION_KEY = 'plantjes.cloud.session.v1'
-const LEGACY_SESSION_KEY = SESSION_KEY
 const REQUEST_TIMEOUT_MS = 15_000
 const MAX_RETRIES = 2
 
-// Tokens stay in memory for the lifetime of the page and only fall back to
-// sessionStorage so a tab close clears them. localStorage is never used again.
+// Tokens stay in memory for the lifetime of the page and fall back to
+// sessionStorage on the web so closing the tab clears them. On Android they are
+// persisted in an encrypted, backup-excluded store so a cold start stays signed
+// in. localStorage is never used again.
 let memorySession: CloudSession | null = null
 let refreshInFlight: Promise<ValidCloudSession> | null = null
+let hydration: Promise<void> | null = null
+let hydrated = false
+let sessionEpoch = 0
+let persistChain: Promise<void> = Promise.resolve()
+let persistPending = 0
 
 export function setCloudApiBaseForTests(baseUrl: string): void {
   runtimeApiBase = baseUrl.replace(/\/$/, '')
@@ -54,22 +85,6 @@ export function setCloudApiBaseForTests(baseUrl: string): void {
 function getApiBase(): string {
   if (runtimeApiBase) return runtimeApiBase
   throw new Error('Cloud API is not configured. Set VITE_PLANTJES_API_BASE.')
-}
-
-function sessionStorageOrNull(): Storage | null {
-  try {
-    return typeof window === 'undefined' ? null : window.sessionStorage
-  } catch {
-    return null
-  }
-}
-
-function localStorageOrNull(): Storage | null {
-  try {
-    return typeof window === 'undefined' ? null : window.localStorage
-  } catch {
-    return null
-  }
 }
 
 function isSession(value: unknown): value is CloudSession {
@@ -86,34 +101,71 @@ function isSession(value: unknown): value is CloudSession {
     && typeof v.expiresAt === 'number'
 }
 
+function enqueuePersist(task: () => Promise<void>): void {
+  // Writes must stay ordered so a fast save-then-clear cannot resurrect a
+  // session. An idle queue runs the task immediately, which keeps the web
+  // sessionStorage write synchronous for existing callers.
+  persistPending += 1
+  const run = () => task().catch(() => {
+    // Persistence is best-effort; memory state remains authoritative.
+  }).finally(() => { persistPending -= 1 })
+  if (persistPending === 1) {
+    persistChain = run()
+    return
+  }
+  persistChain = persistChain.then(run, run)
+}
+
+/**
+ * Restore the persisted session once per page load. On Android this reads the
+ * encrypted store; on the web it reads sessionStorage. Explicit saves and clears
+ * mark the store as hydrated so a late read cannot overwrite newer state.
+ */
+function hydrateCloudSession(): Promise<void> {
+  if (hydrated) return Promise.resolve()
+  if (hydration) return hydration
+  const epoch = sessionEpoch
+  hydration = (async () => {
+    clearLegacyWebSession()
+    if (memorySession) {
+      hydrated = true
+      return
+    }
+    const raw = await readPersistedSession()
+    if (memorySession || epoch !== sessionEpoch || !raw) {
+      hydrated = true
+      return
+    }
+    try {
+      const parsed = JSON.parse(raw) as unknown
+      if (isSession(parsed)) memorySession = parsed
+    } catch {
+      // A corrupt store is treated as signed out; the user can sign in again.
+    }
+    hydrated = true
+  })().finally(() => { hydration = null })
+  return hydration
+}
+
 export function loadCloudSession(): CloudSession | null {
   // Remove tokens persisted by the earlier localStorage MVP.
-  localStorageOrNull()?.removeItem(LEGACY_SESSION_KEY)
-  if (memorySession) return memorySession
-  try {
-    const raw = sessionStorageOrNull()?.getItem(SESSION_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as unknown
-    memorySession = isSession(parsed) ? parsed : null
-    return memorySession
-  } catch {
-    return null
-  }
+  clearLegacyWebSession()
+  return memorySession
 }
 
 export function saveCloudSession(session: CloudSession): void {
   memorySession = session
-  try {
-    sessionStorageOrNull()?.setItem(SESSION_KEY, JSON.stringify(session))
-  } catch {
-    // Memory-only is still a valid secure fallback when storage is unavailable.
-  }
+  hydrated = true
+  const raw = JSON.stringify(session)
+  enqueuePersist(() => writePersistedSession(raw))
 }
 
 export function clearCloudSession(): void {
   memorySession = null
-  sessionStorageOrNull()?.removeItem(SESSION_KEY)
-  localStorageOrNull()?.removeItem(LEGACY_SESSION_KEY)
+  hydrated = true
+  sessionEpoch += 1
+  clearLegacyWebSession()
+  enqueuePersist(() => removePersistedSession())
 }
 
 function wait(ms: number): Promise<void> {
@@ -194,8 +246,36 @@ function expiryFrom(expiresIn: number): number {
   return Date.now() + Math.max(0, expiresIn - 30) * 1000
 }
 
-export async function loginCloud(accountName: string, password: string): Promise<CloudSession> {
-  const data = await postJson<{ tokens: CloudTokens, account: CloudAccount }>('/v1/auth/login', { accountName, password })
+export async function loginCloud(accountName: string, password: string): Promise<CloudLoginResult> {
+  const data = await postJson<{
+    tokens?: CloudTokens
+    account?: CloudAccount
+    challenge?: string
+    session?: string
+    accountName?: string
+  }>('/v1/auth/login', { accountName, password })
+
+  if (data.challenge === 'NEW_PASSWORD_REQUIRED') {
+    if (!data.session) {
+      throw requestError(
+        'The password change session could not be started. Please try again.',
+        'INVALID_RESPONSE',
+        0,
+      )
+    }
+    // No session is stored for a challenge: this login attempt has not
+    // authenticated the user yet.
+    return {
+      challenge: 'NEW_PASSWORD_REQUIRED',
+      session: data.session,
+      accountName: data.accountName ?? accountName,
+    }
+  }
+
+  if (!data.tokens || !data.account) {
+    throw requestError('The cloud service returned an unexpected response.', 'INVALID_RESPONSE', 0)
+  }
+
   const session: CloudSession = {
     tokens: data.tokens,
     account: data.account,
@@ -203,6 +283,32 @@ export async function loginCloud(accountName: string, password: string): Promise
   }
   saveCloudSession(session)
   return session
+}
+
+/**
+ * Complete a NEW_PASSWORD_REQUIRED challenge. The server discards the tokens,
+ * so this intentionally leaves the app signed out. The caller shows a success
+ * message and asks the user to log in with the new password.
+ */
+export async function completeNewPasswordCloud(params: {
+  accountName: string
+  session: string
+  newPassword: string
+}): Promise<void> {
+  await postJson<{ ok?: boolean }>('/v1/auth/complete-new-password', params)
+  clearCloudSession()
+}
+
+/**
+ * Change the signed-in user's password. The caller is responsible for revoking
+ * the refresh token and clearing local session state after success.
+ */
+export async function changePasswordCloud(token: string, newPassword: string): Promise<void> {
+  await apiRequest<{ ok?: boolean }>('/v1/auth/change-password', {
+    method: 'POST',
+    token,
+    body: { newPassword },
+  })
 }
 
 async function refreshTokens(session: CloudSession): Promise<CloudSession> {
@@ -229,10 +335,11 @@ function isOfflineError(err: unknown): boolean {
   return status === 0 || code === 'TIMEOUT' || code === 'NETWORK_ERROR'
 }
 
-export function getValidCloudSession(): Promise<ValidCloudSession> {
+export async function getValidCloudSession(): Promise<ValidCloudSession> {
+  await hydrateCloudSession()
   const session = loadCloudSession()
-  if (!session) return Promise.resolve({ session: null, issue: null })
-  if (Date.now() < session.expiresAt) return Promise.resolve({ session, issue: null })
+  if (!session) return { session: null, issue: null }
+  if (Date.now() < session.expiresAt) return { session, issue: null }
   if (refreshInFlight) return refreshInFlight
 
   refreshInFlight = refreshTokens(session)
