@@ -1,6 +1,11 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { buildContentSecurityPolicy } from './src/lib/contentSecurityPolicy.ts'
+
+const { version } = JSON.parse(
+  readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
+) as { version: string }
 
 function securityMeta(
   apiBase: string,
@@ -32,8 +37,8 @@ export default defineConfig(({ mode }) => {
   const photoUploadOrigin = env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN ?? ''
   const photoCdnOrigin = env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN ?? ''
   return {
-    // Mobile builds always include the configured Plantjes cloud origins.
-    define: undefined,
+    // The splash and about surfaces show the same version as package.json.
+    define: { __APP_VERSION__: JSON.stringify(version) },
     plugins: [react(), securityMeta(apiBase, photoUploadOrigin, photoCdnOrigin)],
     build: {
       sourcemap: false,

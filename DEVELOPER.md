@@ -9,7 +9,7 @@ the requirement traceability matrix are in
 ## Project layout
 
 - `src/main.tsx` mounts the React application, imports the global stylesheet, and renders `App` inside `ErrorBoundary` and `React.StrictMode`.
-- `src/App.tsx` is the page composition: it calls `usePlantJournal` and lays out the header, overview, collection, sidebar, footer, and dialogs.
+- `src/App.tsx` is the page composition: it calls `usePlantJournal`, `useCloudAuth` and `useCloudSync`, lays out the header, overview, collection, sidebar, footer and dialogs, and gates a signed-out cloud cold start behind `StartWindow`.
 - `src/components/` holds one presentational component per UI concern:
   - `TopBar.tsx` — brand, local-storage badge with hover/focus import-export actions, primary add action.
   - `OverviewStrip.tsx` — the three care counters and the next-feeding summary.
@@ -19,19 +19,27 @@ the requirement traceability matrix are in
   - `PlantCard.tsx` — a single memoized plant card, including its local photo object URL and care action buttons.
   - `CareSidebar.tsx` — watering list, feeding list, and privacy note.
   - `EmptyState.tsx` — first-run prompt.
-  - `PlantDialog.tsx` — the five-tab add/edit form, local field state, keyboard tab handling, validation feedback, and the native-only camera action.
+  - `PlantDialog.tsx` — the five-tab add/edit form, local field state, keyboard tab handling, validation feedback, and the single native image-chooser action.
   - `CareDialog.tsx` — the read-only pruning details dialog (with edit mode) opened from a plant card.
   - `ExportDialog.tsx` — backup file-name entry, validation, and download action.
   - `ImportDialog.tsx` — `.plantjes` file picker, parse feedback, replacement preview, and confirmation.
   - `SiteFooter.tsx` — page footer.
+  - `SplashScreen.tsx` — Android cold-start overlay with the plant-pot mark, loading bar, and package version.
+  - `StartWindow.tsx` — signed-out cold-start gate with **Sign in**, **Use local** and the password challenge.
+  - `CloudSignInForm.tsx` — one account-name/password form reused by the desktop dialog, the mobile account screen and the start window.
+  - `AccountDialog.tsx` — desktop account surface: shared sign-in form, sync status, manual sync, password reset and two-step logout.
   - `ErrorBoundary.tsx` — last-resort render-error fallback with a reload action.
 - `src/hooks/` holds stateful React logic:
-  - `usePlantJournal.ts` — owns the plant collection, loading, persistence, derived watering rows, feeding rows, and the plant/pruning/note/backup dialog state and actions.
+  - `usePlantJournal.ts` — owns the plant collection, loading, persistence, derived watering rows, feeding rows, and the plant/pruning/note/backup dialog state and actions. `clearJournalState` drops every in-memory row and dialog after a sign-out wipe.
+  - `useCloudAuth.ts` — restores, refreshes, signs in and signs out the cloud session; exposes `restoring` for the splash and wipes the local journal on sign-out and password change.
+  - `useCloudSync.ts` — serializes cloud sync runs and exposes status plus `syncNow`.
+  - `useLogoutConfirm.ts` — the two-step, auto-reverting sign-out confirmation.
   - `useStoredPhotoBackfill.ts` — the one-time stored-photo recompression pass.
   - `useObjectUrl.ts` — creates and revokes a blob object URL.
 - `src/lib/` holds framework-free domain logic:
   - `dates.ts` — watering and feeding countdowns plus date labels.
-  - `cameraCapture.ts` — the Capacitor Camera permission and capture adapter that returns a normal validated `File`.
+  - `localJournal.ts` — clears every local journal table in one transaction and reports whether a cloud snapshot exists on the device.
+  - `imagePicker.ts` — the Capacitor adapter that opens the native gallery/camera chooser and returns a normal validated `File`.
   - `plants.ts` — winter hardiness, temperature/humidity/soil formatting, row derivation, combined filtering, location derivation, room selection, and due selection for watering and feeding.
   - `backup.ts` — the versioned `.plantjes` document format, export serialization, file-name rules, and defensive import parsing/validation.
   - `locations.ts` — location name normalization, validation, duplicate matching, and alphabetical sorting.
@@ -44,7 +52,7 @@ the requirement traceability matrix are in
 - `src/image.ts` downscales and re-encodes photos before storage, and checks whether an existing stored photo should be recompressed.
 - `src/styles.css` contains the design tokens, page styling, responsive layout, and component styles, including the self-hosted `@font-face` declarations.
 - `index.html` supplies the HTML entry point, page title, metadata, font preloads, referrer policy, and favicon.
-- `vite.config.ts` configures Vite with the React plugin and injects the production security meta tag.
+- `vite.config.ts` configures Vite with the React plugin, injects the production security meta tag, and defines `__APP_VERSION__` from `package.json` for the splash.
 - `vitest.config.ts` configures the Node-based unit test runner.
 - `.github/workflows/ci.yml` installs from the lockfile, audits dependencies, runs the tests, and builds on push and pull request.
 
@@ -100,7 +108,7 @@ When adding a plant, `createdAt`, `lastWateredAt`, and the feeding timestamp are
 
 The photo upload is read from the form as a `File`, downscaled to at most 1600 px on its longest side, and re-encoded (WebP where supported, otherwise JPEG) before being written with the plant record. Re-encoding is skipped when the source is already small or cannot be decoded, and the smaller of the original and optimized blob is kept. New uploads are marked with `imageOptimized`; the startup pass marks older photos after checking them once. IndexedDB structured-clones the blob, so it remains stored across page reloads. Since `imageBlob` and `imageOptimized` are not indexed fields, adding them does not require changing the current Dexie object-store schema version; pre-existing records simply have no blob until a photo is uploaded. Removing a stored photo clears `imageBlob` and resets `imageOptimized` on the updated record.
 
-On native Android, the Picture tab also offers **Take photo**. `cameraCapture.ts` shows no permission prompt on load: the component presents a short local rationale, then asks only for `CAMERA` when the user continues. It uses the Camera plugin's full-resolution app-private cache file, reads those bytes with the pinned Filesystem plugin, and deletes every `PIC_*` cache file before and after each capture so cancel and retake leave no orphan files. The helper checks the MIME allowlist and 15 MB cap before creating a `File`, then the existing form and `savePlant` path downscales and stores it exactly like a gallery upload. Cancel or denial leaves the current photo untouched and gallery selection available.
+On native Android, the Picture tab shows one **Change image** button. It opens a single Android chooser that offers the gallery and the camera; `imagePicker.ts` calls the local `PlantjesImagePicker` plugin, which uses `ACTION_GET_CONTENT` with `ACTION_IMAGE_CAPTURE` as an initial chooser intent. The app declares **no** `CAMERA` or storage permission: the camera app owns the capture permission, writes into an app-private cache file through the existing FileProvider, and the plugin reads the bytes and deletes the file immediately. The helper checks the MIME allowlist and 15 MB cap before creating a `File`, then the existing form and `savePlant` path downscales and stores it exactly like a gallery upload. Cancel or rejection leaves the current photo untouched. On the web build the same button opens the hidden file input, so both platforms share one control and one save path.
 
 When rendering a card, the `useObjectUrl` hook creates a temporary object URL from `imageBlob` with `URL.createObjectURL`. Its effect cleanup revokes the URL when the component unmounts or its blob changes. The URL is only a display handle; it is not persisted. `PlantCard` displays the photo through an `<img loading="lazy" decoding="async">`, which lets the browser decode off-screen cards on demand instead of holding every full bitmap in memory. The uploaded blob is shown when present; otherwise, the app uses the decorative fallback image. `PlantCard` is memoized and receives stable callbacks, so typing in search or changing filters does not re-render unchanged cards. The edit form preserves an existing blob unless a replacement is selected or the remove-photo checkbox is checked.
 
@@ -142,11 +150,11 @@ The interval is measured in elapsed 24-hour periods, not calendar days, and due 
 
 ## UI components and forms
 
-`App` composes the page and passes hook state down; it holds no state of its own. `usePlantJournal` owns the loaded plants, dialog visibility, the plant being edited, loading, and database/save error text. `CollectionSection` owns the environment, location, care, and search filters, the derived location options, the bulk-care bar, and its success notice because they only affect that section. `MobileShell` owns the selected screen and the room-watering sheet's step, room, and exclusions; the sheet closes on success, shows a `role="status"` confirmation on the Water tab, and stays open on a failed batch so the shared error banner is visible.
+`App` composes the page and passes hook state down; it holds only the account-dialog flag, the local-mode choice and the start-window warning. `usePlantJournal` owns the loaded plants, dialog visibility, the plant being edited, loading, and database/save error text. `CollectionSection` owns the environment, location, care, and search filters, the derived location options, the bulk-care bar, and its success notice because they only affect that section. `MobileShell` owns the selected screen and the room-watering sheet's step, room, and exclusions; the sheet closes on success, shows a `role="status"` confirmation on the Water tab, and stays open on a failed batch so the shared error banner is visible.
 
 - `PlantCard` presents a plant and dispatches callbacks for edit, delete, watering, fertilizing, and notes. It reads both countdowns from the `PlantRow` instead of recalculating them. When `fertilizeEveryDays` is set, a full-width feeding row appears with the interval and optional fertilizer type, a `Fertilize` button is shown on the left of the footer, and the feed button uses the gold accent plus the coral due style when due. The footer keeps the care actions on one row with the compact, icon-led last-watered date centered between them, even when feeding is enabled. Pruning details are available through the scissors action rather than repeated in the card text.
 - `EmptyState` offers the first-add action when the database has no records.
-- `PlantDialog` supplies the add/edit form. Both create and edit use the same five tabs: **Main** (name, species, growing setting, origin, location, watering and feeding, toxicity, edibility), **Environment** (light, draft sensitivity, temperature, humidity), **Soil** (composition, pH, drainage), **Care** (when to prune, expected mature height, height after pruning, pruning notes), and **Picture** (photo preview, upload, and removal). The **Growing in** select stays on Main because indoor/outdoor is treated as core plant information; the Environment tab still reacts to it by showing draft sensitivity only for indoor plants. Every panel stays mounted and is hidden with the `hidden` attribute, so uncontrolled controls keep their values when the user switches tabs. The tablist uses roving `tabIndex`, Left/Right/Home/End keys, `aria-selected`, `aria-controls`, and labelled `tabpanel`s. The form uses `noValidate` so required controls on a hidden panel cannot trigger the browser's unfocusable-control error; `parsePlantForm` in `src/lib/plantForm.ts` returns the failing tab and field name, and the dialog switches to that panel before focusing and scrolling to the control. The same error is announced with `role="alert"`, identifies the tab, and marks the tab and control as invalid. `PlantDialog` uses native form controls and `FormData`; the name and watering interval are required. Feeding is optional: when the `Feed every` field is blank, the fertilizer type is disabled and the schedule, type, and timestamp are cleared; when it is filled, the plant begins tracking fertilizer due dates. The interval is validated as a whole number from 1–365 days instead of being silently clamped, and a hint explains that a blank interval disables feeding. Temperature and humidity bounds are optional and use whole numbers; negative temperatures are allowed. Validation rejects a minimum above the maximum and humidity outside 0–100, then maps the form to `PlantFormValues`; persistence errors come from `usePlantJournal` via the `error` prop. On cards, one-sided ranges render as `≤ max` or `≥ min`, and an unset range is omitted. Winter hardiness is deliberately derived rather than edited. The "Growing in" select on Main is controlled so the "Not resistant to drafts" checkbox on Environment can appear only while `environment` is `Indoor`; switching a plant to `Outdoor` saves `draftSensitive` as `false`. Room or spot is a controlled select backed by the `locations` table, with `No location` as the optional empty value. **Add location** opens an inline row instead of a nested dialog: Enter adds, Escape cancels, focus moves to the input and back to the select, and a duplicate name reuses the existing entry. `usePlantJournal.addLocation` validates and persists the name before updating hook state; `parsePlantForm` receives the saved list and rejects any location outside it, so tampered form data cannot store an arbitrary room name.
+- `PlantDialog` supplies the add/edit form. Both create and edit use the same five tabs: **Main** (name, species, growing setting, origin, location, watering and feeding, toxicity, edibility), **Environment** (light, draft sensitivity, temperature, humidity), **Soil** (composition, pH, drainage), **Care** (when to prune, expected mature height, height after pruning, pruning notes), and **Picture** (photo preview, one **Change image** button, and removal). The **Growing in** select stays on Main because indoor/outdoor is treated as core plant information; the Environment tab still reacts to it by showing draft sensitivity only for indoor plants. Every panel stays mounted and is hidden with the `hidden` attribute, so uncontrolled controls keep their values when the user switches tabs. The tablist uses roving `tabIndex`, Left/Right/Home/End keys, `aria-selected`, `aria-controls`, and labelled `tabpanel`s. The form uses `noValidate` so required controls on a hidden panel cannot trigger the browser's unfocusable-control error; `parsePlantForm` in `src/lib/plantForm.ts` returns the failing tab and field name, and the dialog switches to that panel before focusing and scrolling to the control. The same error is announced with `role="alert"`, identifies the tab, and marks the tab and control as invalid. `PlantDialog` uses native form controls and `FormData`; the name and watering interval are required. Feeding is optional: when the `Feed every` field is blank, the fertilizer type is disabled and the schedule, type, and timestamp are cleared; when it is filled, the plant begins tracking fertilizer due dates. The interval is validated as a whole number from 1–365 days instead of being silently clamped, and a hint explains that a blank interval disables feeding. Temperature and humidity bounds are optional and use whole numbers; negative temperatures are allowed. Validation rejects a minimum above the maximum and humidity outside 0–100, then maps the form to `PlantFormValues`; persistence errors come from `usePlantJournal` via the `error` prop. On cards, one-sided ranges render as `≤ max` or `≥ min`, and an unset range is omitted. Winter hardiness is deliberately derived rather than edited. The "Growing in" select on Main is controlled so the "Not resistant to drafts" checkbox on Environment can appear only while `environment` is `Indoor`; switching a plant to `Outdoor` saves `draftSensitive` as `false`. Room or spot is a controlled select backed by the `locations` table, with `No location` as the optional empty value. **Add location** opens an inline row instead of a nested dialog: Enter adds, Escape cancels, focus moves to the input and back to the select, and a duplicate name reuses the existing entry. `usePlantJournal.addLocation` validates and persists the name before updating hook state; `parsePlantForm` receives the saved list and rejects any location outside it, so tampered form data cannot store an arbitrary room name.
 - `NoteDialog` owns note reading and editing. With no saved note it shows an empty state and an **Add note** action; with a saved note it shows the text with line breaks preserved (`white-space: pre-wrap`) and **Edit note**, **Clear note**, and **Close** actions. Edit mode validates through `parseNote` in `src/lib/notes.ts`, normalizes line endings, trims outer whitespace, and enforces the 2,000-character limit. `saveNote` writes only the `notes` field; a storage failure keeps the dialog open with an inline error. The dialog shares `useDialogFocus`, which focuses the marked control, closes on Escape, and restores focus to the card button.
 - `CareDialog` is the pruning shortcut dialog opened from the plant card. It shows saved pruning details in a read-only view (like `NoteDialog`) with **Edit**, **Clear**, and **Close** actions; edit mode validates through pruning-only `parseCareForm` in `src/lib/plantForm.ts` (200-character pruning time, 2,000-character pruning notes, positive whole-number heights). Soil information is intentionally omitted because it is already shown on the card and edited via the Soil tab/form. Saving calls `saveCare`, which writes only the pruning fields; clearing writes empty/undefined pruning fields without touching soil. The dialog uses `useDialogFocus` for Escape handling and focus restoration.
 - `TopBar` keeps the **Saved on this device** badge as the backup entry point. Import and Export live beside it, are visually revealed on hover or keyboard focus, and become always visible on touch devices (`@media (hover: none)`) and small screens. Both are real buttons with accessible names, so keyboard and screen-reader users do not need hover.
@@ -224,6 +232,49 @@ then refreshes an expired session through `POST /v1/auth/refresh`; a revoked
 token clears the store and returns the user to the login form. Logout and a
 successful password change clear it too, and a future in-app account deletion
 must call `clearCloudSession()` as part of its sign-out step.
+
+### Shared device and start window
+
+`src/lib/localJournal.ts` is the privacy boundary for a shared browser or phone.
+`clearLocalJournal()` clears `plants` (including photo blobs), `locations`,
+`syncState` and `outbox` inside one `rw` transaction. It never calls
+`plantDatabase.delete()`, because another open tab can block that and leave
+callers with a closed connection. `useCloudAuth` runs the wipe after every
+logout and successful password change, then calls `onLocalDataCleared` so
+`usePlantJournal.clearJournalState` drops the in-memory rows and any open
+plant, care, note, import or export dialog.
+
+`App` shows `StartWindow` instead of the shell whenever cloud is configured, the
+persisted session has finished restoring, and no session is usable. The window
+offers **Sign in** (the shared `CloudSignInForm`, including the existing
+password challenge) or **Use local**. Nothing personal is mounted behind it, so
+neither sighted users nor screen readers see the previous account. A session
+restored from `sessionStorage` or the encrypted Android store skips the window;
+the local-only `mobile` build has no cloud configuration and never shows it. The
+splash on Android waits for `!loading && !cloud.restoring`, so the window cannot
+flash before a restored session arrives. A valid local journal is kept across
+restarts and only removed by logout or password change; an offline expired
+session labels the local action **Continue offline**, and `syncState` adds a
+warning when the local copy came from an earlier cloud sign-in.
+
+The two-step logout uses `useLogoutConfirm`. The armed confirm reverts on
+cancel, unmount (closing the dialog or leaving the account screen), a page
+reload, `visibilitychange` to hidden, or about six seconds of inactivity, and
+focus moves to the destructive button while it is armed.
+
+### Android cold start
+
+The launch theme in `android/app/src/main/res/values/styles.xml` uses
+`Theme.SplashScreen` with a cream background and the green plant-pot mark, so
+Android draws a native splash before the WebView paints. `MainActivity` calls
+`SplashScreen.installSplashScreen(this)` before `super.onCreate` and switches to
+`AppTheme.NoActionBar` through `postSplashScreenTheme`. On native mobile only,
+`App` then mounts `SplashScreen`, which repeats the mark, animates a short
+loading bar, and shows `version` from `__APP_VERSION__` (injected in
+`vite.config.ts`). It stays until the local database has loaded and at least
+1.3 s has passed, then fades out; `prefers-reduced-motion` removes the bar
+animation and the fade. The splash is `aria-hidden` because it is decorative and
+lasts under two seconds; the journal itself announces its own status.
 
 ### Self-hosted assets
 

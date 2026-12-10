@@ -6,7 +6,7 @@ Owner for every item: maintainer unless stated otherwise. Status is reviewed wee
 | --- | --- | --- | --- | --- | --- | --- |
 | R-01 | Android WebView IndexedDB/Dexie behaviour differs from desktop browsers, causing data loss or schema errors | M / H | M1 spike on target WebView; on-device restart and lifecycle tests; keep `.plantjes` export instruction prominent | If persistence fails in spike, M1 is no-go | 2026-12-02 | #33, #36 |
 | R-02 | Android cloud API access expands the native network surface | M / H | INTERNET permission is limited to the opt-in cloud build; cleartext is denied; CSP and CORS allow only the configured Plantjes API; verify no third-party requests on device | Cloud pilot build and every mobile networking change | 2026-12-01 | #39, #40, #45 |
-| R-03 | `<input type=file>` maps inconsistently to gallery/camera on Android; camera permission may be unexpectedly required | M / H | Gallery file input stays unchanged and optional; #51 adds CAMERA only after an in-app rationale and explicit tap, using an app-private cache file that is read in memory and deleted after capture; no gallery/storage permission; captured bytes reuse MIME/size checks, downscale and object URLs | M2 photo test | 2026-12-14 | #37, #51 |
+| R-03 | `<input type=file>` maps inconsistently to gallery/camera on Android; camera permission may be unexpectedly required | M / H | One **Change image** button opens a native `ACTION_GET_CONTENT` chooser with `ACTION_IMAGE_CAPTURE` as an initial intent; no CAMERA or storage permission is declared, the camera app writes to an app-private cache file via FileProvider, and the plugin reads and deletes it; picked bytes reuse MIME/size checks, downscale and object URLs | M2 photo test and every image-picker change | 2026-12-14 | #37, #128 |
 | R-04 | Packaging change introduces a remote third-party runtime asset or call | L / H | Keep all assets local; only explicitly configured Plantjes API origin may be added to `connect-src`; regression test and device network capture verify no third-party requests | Every mobile PR and M4 gate | 2027-01-10 | #35, #39, #43 |
 | R-05 | Signing keystore is lost or committed | M / H | Generate outside repo, store in maintainer-controlled secret store, never commit passwords; document rotation/loss impact | Before first release build | 2026-12-30 | #41 |
 | R-06 | Desktop and Android platform configuration drift on `main` | H / H | Single protected `main`; shared changes and platform folders reviewed in the same PR; desktop + Android build from the same commit; pre-release build check | Every relevant PR and release build | Weekly | #45 |
@@ -16,6 +16,8 @@ Owner for every item: maintainer unless stated otherwise. Status is reviewed wee
 | R-10 | Part-time schedule slips past 2027-01-13 | H / M | Apply timeline slip rules; reduce UX polish first; never ship before security/data gates | Weekly board review | Weekly | #32, #42, #43 |
 | R-11 | Legacy `archive/v2-mobile` or `archive/mobile-branch` is mistaken for the active branch | M / M | State `main` as canonical in `MOBILE_RELEASE.md`, docs and board; keep both archived branches read-only and delete-protected | Branch setup and docs review | 2026-11-25 | #31, #32 |
 | R-12 | The Android cloud refresh token persists on the device, so device compromise or a leaked backup could expose the session | M / H | Store it only in `EncryptedSharedPreferences` backed by the Android Keystore; exclude `plantjes_session.xml` from cloud backup and device transfer; clear it on sign-out, password change and token revocation; the 30-day refresh expiry and global sign-out bound the window | Mobile cloud build and every auth/storage change | 2027-03-08 | #124, #45 |
+| R-13 | A shared browser or phone keeps the previous account's journal in IndexedDB after sign-out, or shows it on a signed-out cold start | M / H | Logout and password change clear `plants`, `locations`, `syncState` and `outbox` in one transaction and drop in-memory rows; a start window replaces the shell on every signed-out cloud cold start and offers only **Sign in** / **Use local**; Android also excludes `app_webview/` from backup and transfer so a wipe cannot be undone by a restore | Every auth/storage change and the shared-device test in `docs/cloud-pilot-manual-test.md` | 2027-03-08 | #130, #45 |
+| R-14 | Excluding the WebView journal from Android backup means a local-only journal does not follow a device migration | M / M | Keep **Export backup** prominent in both account surfaces and the release notes; document that the journal stays on the device unless a `.plantjes` file is exported first | Every backup/restore or backup-rule change | 2027-03-08 | #130, #36 |
 
 ## Decision record template
 
@@ -46,3 +48,14 @@ Rationale: a cold start must not ask for the password again (#124). The preferre
 Owner: maintainer
 Review / expiry date: 2027-03-08
 Linked issue: #124, #45
+
+### 2026-12-10 — R-13/R-14, shared-device sign-out and start window (#130)
+
+Date: 2026-12-10
+Decision / risk ID: R-13, R-14
+Evidence (issue, commit, device, command output): #130; `src/lib/localJournal.ts`, `src/hooks/useCloudAuth.ts`, `src/components/StartWindow.tsx`, `backup_rules.xml`, `data_extraction_rules.xml`; unit tests in `src/lib/__tests__/localJournal.test.ts`, `src/hooks/__tests__/useCloudAuth.test.tsx`, `src/components/__tests__/StartWindow.test.tsx`; `npm test`, `npm run build`, `gradlew assembleDebug`.
+Decision (go / accepted): accepted, ship in v1.5.0.
+Rationale: on a shared device, a valid cloud session must not leave the previous account's journal readable after sign-out, and a signed-out browser or phone must not paint it before anyone chooses. Logout and password change therefore clear every journal table in one `rw` transaction, and a start window replaces the shell on every signed-out cloud cold start. The local journal is still kept across restarts; only sign-out or password change removes it. A cloud tab closed without logout keeps its copy, but the next start window hides it behind **Use local** and warns when `syncState` exists. `app_webview/` is excluded from Android backup and transfer so a restore cannot resurrect wiped data; the accepted trade-off is that a local-only journal does not migrate with the device unless the user exports a `.plantjes` backup first.
+Owner: maintainer
+Review / expiry date: 2027-03-08
+Linked issue: #130, #36, #45

@@ -3,9 +3,18 @@
 
     <!-- INTERNET is used only for the explicitly configured Plantjes cloud API. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- CAMERA is requested only when the user taps Take photo, to add a plant photo. -->
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <!-- The photo chooser launches the camera app, which owns the camera permission,
+         so this app declares neither CAMERA nor a storage permission. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.GET_CONTENT" />
+            <data android:mimeType="image/*" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="true"
