@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CloudSession } from '../lib/cloudAuth'
 import { adoptCloudSnapshot, syncCloud } from '../lib/cloudSync'
 import type { PlantRow } from '../types'
@@ -9,7 +9,10 @@ export interface CloudSyncStatus {
   lastSyncedAt: number | null
   conflicts: number
   rejected: number
+  syncNow: () => Promise<void>
 }
+
+type CloudSyncState = Omit<CloudSyncStatus, 'syncNow'>
 
 const SIGNATURE_FIELDS = [
   'name', 'species', 'environment', 'location', 'light', 'waterEveryDays', 'lastWateredAt',
@@ -36,7 +39,7 @@ export function useCloudSync(
   enabled = true,
   onSynced?: () => Promise<void> | void,
 ): CloudSyncStatus {
-  const [status, setStatus] = useState<CloudSyncStatus>({
+  const [status, setStatus] = useState<CloudSyncState>({
     syncing: false,
     error: '',
     lastSyncedAt: null,
@@ -46,6 +49,66 @@ export function useCloudSync(
   const signature = useMemo(() => rowSignature(rows), [rows])
   const inFlight = useRef<Promise<SyncRunResult> | null>(null)
 
+  const runSync = useCallback(async (isActive: () => boolean = () => true) => {
+    setStatus((current) => ({ ...current, syncing: true, error: '' }))
+
+    // Row edits can happen while a request is in flight. Serialize requests and
+    // then continue from the latest state instead of racing cursor updates.
+    if (inFlight.current) await inFlight.current.catch(() => null)
+    if (!isActive()) return
+
+    const request: Promise<SyncRunResult> = (async () => {
+      const currentSession = await ensureSession()
+      if (!currentSession) return null
+      await adoptCloudSnapshot(currentSession)
+      try {
+        await onSynced?.()
+      } catch {
+        // A refresh failure must not turn a successful sync into an error.
+      }
+      return syncCloud(currentSession)
+    })()
+    inFlight.current = request
+
+    try {
+      const result = await request
+      if (!isActive()) return
+      if (!result) {
+        setStatus({
+          syncing: false,
+          error: 'Your cloud session is no longer valid. Please sign in again.',
+          lastSyncedAt: null,
+          conflicts: 0,
+          rejected: 0,
+        })
+        return
+      }
+      setStatus({
+        syncing: false,
+        error: result.rejected ? `${result.rejected} change(s) were rejected by the cloud service.` : '',
+        lastSyncedAt: result.syncedAt,
+        conflicts: result.conflicts,
+        rejected: result.rejected,
+      })
+      // Sync writes photos and remote field values straight to Dexie, so the
+      // journal state must be re-read for the new images to appear.
+      try {
+        await onSynced?.()
+      } catch {
+        // A refresh failure must not turn a successful sync into an error.
+      }
+    } catch (err) {
+      if (!isActive()) return
+      setStatus((current) => ({
+        ...current,
+        syncing: false,
+        error: err instanceof Error ? err.message : 'Cloud sync failed.',
+      }))
+    } finally {
+      if (inFlight.current === request) inFlight.current = null
+    }
+  }, [ensureSession, onSynced])
+
   useEffect(() => {
     if (!enabled || !session) {
       setStatus({ syncing: false, error: '', lastSyncedAt: null, conflicts: 0, rejected: 0 })
@@ -53,69 +116,20 @@ export function useCloudSync(
     }
 
     let active = true
-    setStatus((current) => ({ ...current, syncing: true, error: '' }))
-
-    const run = async () => {
-      // Row edits can happen while a request is in flight. Serialize requests and
-      // then run once more for the latest state instead of racing cursor updates.
-      if (inFlight.current) await inFlight.current.catch(() => null)
-      if (!active) return
-
-      const request: Promise<SyncRunResult> = (async () => {
-        const currentSession = await ensureSession()
-        if (!currentSession) return null
-        await adoptCloudSnapshot(currentSession)
-        try {
-          await onSynced?.()
-        } catch {
-          // A refresh failure must not turn a successful sync into an error.
-        }
-        return syncCloud(currentSession)
-      })()
-      inFlight.current = request
-
-      try {
-        const result = await request
-        if (!active) return
-        if (!result) {
-          setStatus({
-            syncing: false,
-            error: 'Your cloud session is no longer valid. Please sign in again.',
-            lastSyncedAt: null,
-            conflicts: 0,
-            rejected: 0,
-          })
-          return
-        }
-        setStatus({
-          syncing: false,
-          error: result.rejected ? `${result.rejected} change(s) were rejected by the cloud service.` : '',
-          lastSyncedAt: result.syncedAt,
-          conflicts: result.conflicts,
-          rejected: result.rejected,
-        })
-        // Sync writes photos and remote field values straight to Dexie, so the
-        // journal state must be re-read for the new images to appear.
-        try {
-          await onSynced?.()
-        } catch {
-          // A refresh failure must not turn a successful sync into an error.
-        }
-      } catch (err) {
-        if (!active) return
-        setStatus((current) => ({
-          ...current,
-          syncing: false,
-          error: err instanceof Error ? err.message : 'Cloud sync failed.',
-        }))
-      } finally {
-        if (inFlight.current === request) inFlight.current = null
-      }
-    }
-
-    void run()
+    void runSync(() => active)
     return () => { active = false }
-  }, [enabled, ensureSession, onSynced, session, signature])
+  }, [enabled, session, signature, runSync])
 
-  return status
+  const syncNow = useCallback(async () => {
+    if (!enabled || !session) return
+    // Join an in-flight sync instead of queueing a duplicate run. The effect
+    // above still runs again for any row change that happened meanwhile.
+    if (inFlight.current) {
+      await inFlight.current.catch(() => null)
+      return
+    }
+    await runSync()
+  }, [enabled, session, runSync])
+
+  return { ...status, syncNow }
 }

@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  changePasswordCloud,
   clearCloudSession,
+  completeNewPasswordCloud,
   getValidCloudSession,
   isCloudConfigured,
+  isPasswordChallenge,
   loginCloud,
   logoutCloud,
   type CloudAuthIssue,
+  type CloudPasswordChallenge,
   type CloudSession,
 } from '../lib/cloudAuth'
 import { clearCloudSyncData } from '../lib/cloudSync'
@@ -16,8 +20,13 @@ export interface CloudAuthState {
   busy: boolean
   error: string
   issue: CloudAuthIssue
+  passwordChallenge: CloudPasswordChallenge | null
+  passwordNotice: string
   ensureSession: () => Promise<CloudSession | null>
   login: (accountName: string, password: string) => Promise<boolean>
+  completeNewPassword: (newPassword: string) => Promise<boolean>
+  cancelPasswordChallenge: () => void
+  changePassword: (newPassword: string) => Promise<boolean>
   logout: () => Promise<void>
   clearError: () => void
 }
@@ -34,6 +43,8 @@ export function useCloudAuth(enabled = true): CloudAuthState {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [issue, setIssue] = useState<CloudAuthIssue>(null)
+  const [passwordChallenge, setPasswordChallenge] = useState<CloudPasswordChallenge | null>(null)
+  const [passwordNotice, setPasswordNotice] = useState('')
 
   useEffect(() => {
     let active = true
@@ -76,8 +87,17 @@ export function useCloudAuth(enabled = true): CloudAuthState {
     setBusy(true)
     setError('')
     setIssue(null)
+    setPasswordNotice('')
     try {
       const next = await loginCloud(accountName.trim(), password)
+      if (isPasswordChallenge(next)) {
+        // The account has a temporary/first password. No app session exists
+        // until the challenge is answered and the user logs in again.
+        setPasswordChallenge(next)
+        setSession(null)
+        return false
+      }
+      setPasswordChallenge(null)
       setSession(next)
       return true
     } catch (err) {
@@ -88,10 +108,44 @@ export function useCloudAuth(enabled = true): CloudAuthState {
     }
   }, [enabled])
 
+  const completeNewPassword = useCallback(async (newPassword: string) => {
+    const challenge = passwordChallenge
+    if (!enabled || !challenge) return false
+    setBusy(true)
+    setError('')
+    setIssue(null)
+    try {
+      await completeNewPasswordCloud({
+        accountName: challenge.accountName,
+        session: challenge.session,
+        newPassword,
+      })
+      // The server deliberately discards the resulting tokens. Clear local
+      // state and send the user back to the login form.
+      setPasswordChallenge(null)
+      setSession(null)
+      setPasswordNotice('Password updated. Log in with your new password.')
+      return true
+    } catch (err) {
+      setError(friendlyError(err))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }, [enabled, passwordChallenge])
+
+  const cancelPasswordChallenge = useCallback(() => {
+    setPasswordChallenge(null)
+    setError('')
+    setPasswordNotice('')
+  }, [])
+
   const logout = useCallback(async () => {
     setBusy(true)
     setError('')
     setIssue(null)
+    setPasswordChallenge(null)
+    setPasswordNotice('')
     const refreshToken = session?.tokens.refreshToken
     const accountId = session?.account.accountId ?? session?.account.accountName
     try {
@@ -109,14 +163,52 @@ export function useCloudAuth(enabled = true): CloudAuthState {
     }
   }, [session])
 
+  const changePassword = useCallback(async (newPassword: string) => {
+    if (!enabled || !session) return false
+    setBusy(true)
+    setError('')
+    setIssue(null)
+    try {
+      await changePasswordCloud(session.tokens.idToken, newPassword)
+
+      // Revoke the current refresh token and clear local/sync state. The
+      // backend also revoked Cognito sessions best-effort. Local sign-out must
+      // still complete even if revocation fails.
+      const refreshToken = session.tokens.refreshToken
+      const accountId = session.account.accountId ?? session.account.accountName
+      try {
+        if (refreshToken) await logoutCloud(refreshToken)
+        else clearCloudSession()
+      } catch {
+        clearCloudSession()
+      }
+      if (accountId) await clearCloudSyncData(accountId).catch(() => { /* local sign-out still succeeds */ })
+
+      setSession(null)
+      setPasswordChallenge(null)
+      setPasswordNotice('Password updated. Log in with your new password.')
+      return true
+    } catch (err) {
+      setError(friendlyError(err))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }, [enabled, session])
+
   return {
     session,
     configured: enabled && isCloudConfigured(),
     busy,
     error,
     issue,
+    passwordChallenge,
+    passwordNotice,
     ensureSession,
     login,
+    completeNewPassword,
+    cancelPasswordChallenge,
+    changePassword,
     logout,
     clearError,
   }

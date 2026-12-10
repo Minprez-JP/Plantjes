@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Capacitor resolves plugin methods from annotations, and the release build is
+# minified. Keep the native session bridge intact.
+-keep class nl.plantjes.app.SecureSessionPlugin { *; }

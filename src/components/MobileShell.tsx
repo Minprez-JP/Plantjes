@@ -3,10 +3,12 @@ import {
   Check,
   Download,
   Droplets,
+  KeyRound,
   LayoutGrid,
   Leaf,
   PlantPot,
   Plus,
+  RefreshCw,
   Upload,
   UserRound,
   X,
@@ -17,6 +19,7 @@ import { listPlantLocations, selectRoomRows } from '../lib/plants'
 import type { PlantRow } from '../types'
 import { CollectionSection } from './CollectionSection'
 import { FilterSelect } from './FilterSelect'
+import { NewPasswordDialog } from './NewPasswordDialog'
 
 const MOBILE_SCREENS = ['collection', 'water', 'feed', 'account'] as const
 export type MobileScreen = (typeof MOBILE_SCREENS)[number]
@@ -56,7 +59,7 @@ function writeMobileHash(screen: MobileScreen, mode: 'push' | 'replace') {
 }
 
 import type { CloudSyncStatus } from '../hooks/useCloudSync'
-import type { CloudSession } from '../lib/cloudAuth'
+import type { CloudPasswordChallenge, CloudSession } from '../lib/cloudAuth'
 
 interface MobileShellProps {
   rows: PlantRow[]
@@ -80,7 +83,12 @@ interface MobileShellProps {
   cloudBusy: boolean
   cloudError: string
   cloudSync: CloudSyncStatus
+  cloudPasswordChallenge: CloudPasswordChallenge | null
+  cloudNotice: string
   onCloudLogin: (accountName: string, password: string) => Promise<boolean>
+  onCloudCompleteNewPassword: (newPassword: string) => Promise<boolean>
+  onCloudCancelPasswordChallenge: () => void
+  onCloudChangePassword: (newPassword: string) => Promise<boolean>
   onCloudLogout: () => Promise<void>
   children: ReactNode
 }
@@ -107,7 +115,12 @@ export function MobileShell({
   cloudBusy,
   cloudError,
   cloudSync,
+  cloudPasswordChallenge,
+  cloudNotice,
   onCloudLogin,
+  onCloudCompleteNewPassword,
+  onCloudCancelPasswordChallenge,
+  onCloudChangePassword,
   onCloudLogout,
   children,
 }: MobileShellProps) {
@@ -230,7 +243,12 @@ export function MobileShell({
               cloudBusy={cloudBusy}
               cloudError={cloudError}
               cloudSync={cloudSync}
+              cloudPasswordChallenge={cloudPasswordChallenge}
+              cloudNotice={cloudNotice}
               onLogin={onCloudLogin}
+              onCompleteNewPassword={onCloudCompleteNewPassword}
+              onCancelPasswordChallenge={onCloudCancelPasswordChallenge}
+              onChangePassword={onCloudChangePassword}
               onLogout={onCloudLogout}
             />
           )}
@@ -632,18 +650,38 @@ interface MobileAccountScreenProps {
   cloudBusy: boolean
   cloudError: string
   cloudSync: CloudSyncStatus
+  cloudPasswordChallenge: CloudPasswordChallenge | null
+  cloudNotice: string
   onLogin: (accountName: string, password: string) => Promise<boolean>
+  onCompleteNewPassword: (newPassword: string) => Promise<boolean>
+  onCancelPasswordChallenge: () => void
+  onChangePassword: (newPassword: string) => Promise<boolean>
   onLogout: () => Promise<void>
 }
 
 function MobileAccountScreen({
-  plantCount, onImport, onExport, cloudSession, cloudConfigured, cloudBusy, cloudError, cloudSync, onLogin, onLogout,
+  plantCount, onImport, onExport, cloudSession, cloudConfigured, cloudBusy, cloudError, cloudSync,
+  cloudPasswordChallenge, cloudNotice, onLogin, onCompleteNewPassword, onCancelPasswordChallenge, onChangePassword, onLogout,
 }: MobileAccountScreenProps) {
   const [accountName, setAccountName] = useState('')
   const [password, setPassword] = useState('')
   const [localError, setLocalError] = useState('')
+  const [resetOpen, setResetOpen] = useState(false)
   const signedIn = cloudSession !== null
   const canLogin = cloudConfigured && !cloudBusy && accountName.trim().length > 0 && password.length > 0
+
+  useEffect(() => {
+    if (!cloudPasswordChallenge) return
+    // The temporary password is no longer useful once the challenge is shown.
+    setPassword('')
+    setLocalError('')
+  }, [cloudPasswordChallenge])
+
+  useEffect(() => {
+    // A successful reset signs out, so the nested dialog must not reopen on the
+    // next login. Closing it here also clears its stale fields.
+    if (!signedIn) setResetOpen(false)
+  }, [signedIn])
 
   return (
     <section className="mobile-account-screen">
@@ -669,6 +707,12 @@ function MobileAccountScreen({
             {cloudSync.conflicts > 0 && <p className="mobile-account-footnote">{cloudSync.conflicts} sync conflict(s) recorded.</p>}
             {cloudSync.error && <p className="mobile-account-footnote" role="alert">{cloudSync.error}</p>}
             <div className="mobile-account-actions">
+              <button type="button" className="mobile-account-action" disabled={cloudSync.syncing || cloudBusy} onClick={() => { void cloudSync.syncNow() }}>
+                <RefreshCw size={18} aria-hidden="true" /> {cloudSync.syncing ? 'Syncing…' : 'Sync cloud DB'}
+              </button>
+              <button type="button" className="mobile-account-action" disabled={cloudBusy} onClick={() => { setLocalError(''); setResetOpen(true) }}>
+                <KeyRound size={18} aria-hidden="true" /> Reset password
+              </button>
               <button type="button" className="mobile-account-action is-primary" disabled={cloudBusy} onClick={() => { void onLogout() }}>
                 {cloudBusy ? 'Signing out…' : 'Log out'}
               </button>
@@ -686,6 +730,7 @@ function MobileAccountScreen({
           >
             <label className="mobile-filter-field"><span>Account name</span><input type="text" autoComplete="username" value={accountName} onChange={(e) => setAccountName(e.target.value)} disabled={cloudBusy} /></label>
             <label className="mobile-filter-field"><span>Password</span><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={cloudBusy} /></label>
+            {cloudNotice && <p className="mobile-account-footnote mobile-account-success" role="status" aria-live="polite">{cloudNotice}</p>}
             {(localError || cloudError) && <p className="mobile-account-footnote" role="alert">{localError || cloudError}</p>}
             {!cloudConfigured && <p className="mobile-account-footnote">Cloud sync is not configured for this app build.</p>}
             <div className="mobile-account-actions">
@@ -713,6 +758,27 @@ function MobileAccountScreen({
           </button>
         </div>
       </div>
+
+      {cloudPasswordChallenge && (
+        <NewPasswordDialog
+          accountName={cloudPasswordChallenge.accountName}
+          busy={cloudBusy}
+          error={cloudError}
+          onSubmit={onCompleteNewPassword}
+          onCancel={onCancelPasswordChallenge}
+        />
+      )}
+
+      {resetOpen && signedIn && (
+        <NewPasswordDialog
+          mode="reset"
+          accountName={cloudSession.account.accountName}
+          busy={cloudBusy}
+          error={cloudError}
+          onSubmit={onChangePassword}
+          onCancel={() => setResetOpen(false)}
+        />
+      )}
     </section>
   )
 }
