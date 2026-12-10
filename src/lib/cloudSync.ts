@@ -573,8 +573,3 @@ export async function syncCloud(session: CloudSession): Promise<SyncResult> {
   }
   return { syncedAt: Date.now(), conflicts, rejected }
 }
-
-export async function clearCloudSyncData(accountId: string): Promise<void> {
-  await plantDatabase.outbox.where('accountId').equals(accountId).delete()
-  await plantDatabase.syncState.where('accountId').equals(accountId).delete()
-}

@@ -2,7 +2,14 @@
 <!-- The cloud session lives in an encrypted Keystore-backed preference file.
      Keystore keys never leave the device, so the file is excluded from cloud
      backup and device transfer: it could not be decrypted elsewhere, and the
-     token must not leave the device anyway. -->
+     token must not leave the device anyway.
+
+     The WebView journal is excluded too. Signing out wipes IndexedDB so a
+     shared device keeps no plants, photos or notes; a cloud backup of the
+     WebView data would silently restore them after a reinstall. The trade-off
+     is that a local-only journal does not follow a device migration unless the
+     user exports a .plantjes backup first. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="plantjes_session.xml" />
+    <exclude domain="root" path="app_webview/" />
 </full-backup-content>
