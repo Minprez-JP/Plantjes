@@ -3,9 +3,9 @@
 **Plantjes.** is a local-first plant care app for keeping track of houseplants and garden plants. Your plants, photos, and care history stay on your device.
 
 <p align="center">
-  <img src="./docs/screenshots/mobile/collection.png" alt="Plantjes mobile collection screen" width="240" />
-  <img src="./docs/screenshots/mobile/plant-detail.png" alt="Plantjes mobile plant detail screen" width="240" />
-  <img src="./docs/screenshots/mobile/add-plant.png" alt="Plantjes mobile add plant screen" width="240" />
+  <img src="./docs/screenshots/mobile/splash-home.jpg" alt="Plantjes Android splash and home screen" width="240" />
+  <img src="./docs/screenshots/mobile/plant-details.jpg" alt="Plantjes mobile plant details screen" width="240" />
+  <img src="./docs/screenshots/mobile/water-list.jpg" alt="Plantjes mobile water list screen" width="240" />
 </p>
 
 ## Features
