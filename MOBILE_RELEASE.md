@@ -1,6 +1,6 @@
 # Plantjes mobile APK release
 
-Status: **M1 go — v1.4.0 Android cloud pilot pre-release published; v1.5.0 release candidate in review; manual device validation pending** (last updated 2026-12-08)
+Status: **M1 go — v1.4.0 Android cloud pilot pre-release published; v1.5.2 backup-export bug fix verified on device and ready for release** (last updated 2026-12-12)
 
 This is the canonical entry point for the local-run Android APK work. The shared React/Vite application lives on the protected `main` branch. The Capacitor `android/` scaffold is merged on `main` through #81/#34. Mobile work is done on short-lived topic branches and merged into `main`.
 
@@ -42,7 +42,7 @@ This is the canonical entry point for the local-run Android APK work. The shared
 
 ## Android permissions
 
-The APK declares no `CAMERA` or storage permission. **Change image** opens one Android chooser that offers the gallery and the camera; the camera app owns the capture permission, writes into an app-private cache file through the existing FileProvider, and the plugin reads the bytes and deletes the file immediately. The chooser is used solely to add a photo to a plant card. The manifest also includes `INTERNET` for the opt-in cloud pilot. The ordinary `mobile:build` has no API or photo origins and remains local-only; `mobile:cloud-build` embeds only the configured Plantjes HTTPS API origin plus the optional S3 upload and CloudFront photo origins, with API CORS restricted to the Capacitor origin `https://localhost`. No cleartext, telemetry, third-party requests, or storage permissions are used. The tagged v1.4.0 artifact predates photo sync; builds from current `main` upload a photo only while signed in and only when the photo origins are configured.
+The APK declares no `CAMERA` or storage permission. **Change image** opens one Android chooser that offers the gallery and the camera; the camera app owns the capture permission, writes into an app-private cache file through the existing FileProvider, and the plugin reads the bytes and deletes the file immediately. The chooser is used solely to add a photo to a plant card. **Export backup** opens Android's system Save-as picker and writes the `.plantjes` file to the folder the user chooses; that picker also needs no storage permission. The manifest also includes `INTERNET` for the opt-in cloud pilot. The ordinary `mobile:build` has no API or photo origins and remains local-only; `mobile:cloud-build` embeds only the configured Plantjes HTTPS API origin plus the optional S3 upload and CloudFront photo origins, with API CORS restricted to the Capacitor origin `https://localhost`. No cleartext, telemetry, third-party requests, or storage permissions are used. The tagged v1.4.0 artifact predates photo sync; builds from current `main` upload a photo only while signed in and only when the photo origins are configured.
 
 Signing out or changing the password clears the local journal, photos and sync state. Both `app_webview/` and `plantjes_session.xml` are excluded from cloud backup and device transfer, so a device restore cannot bring wiped data back. The trade-off is that a local-only journal stays on the device unless the user exports a `.plantjes` backup before migrating.
 
@@ -68,7 +68,7 @@ gh release download v1.4.0 --repo Minprez-JP/Plantjes --pattern app-debug.apk
 adb install -r app-debug.apk
 ```
 
-Plant and care data are stored locally in IndexedDB. Before uninstalling or downgrading, use the app's **Export** action and keep the exported file outside the app's data directory; uninstalling removes app-local data.
+Plant and care data are stored locally in IndexedDB. Before uninstalling or downgrading, use the app's **Export backup** action and keep the exported file outside the app's data directory; uninstalling removes app-local data. On Android the Save-as picker lets you choose **Downloads** or another folder, and the dialog only reports success after the file is written. On the web the button downloads the file to the browser's download location.
 
 ```powershell
 adb uninstall nl.plantjes.app

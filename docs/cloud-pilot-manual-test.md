@@ -134,7 +134,7 @@ Cloud object lifecycle is not account-deletion complete. A photo referenced by a
 
 ## K. Android cold start and photo chooser (#128, #129)
 
-1. Force-stop and reopen the cloud APK. Confirm the native splash hands off to the cream overlay with the plant-pot mark, an animated loading bar, and `version 1.5.0`, then reveals the journal without a long pause.
+1. Force-stop and reopen the cloud APK. Confirm the native splash hands off to the cream overlay with the plant-pot mark, an animated loading bar, and `version 1.5.2`, then reveals the journal without a long pause.
 2. Turn on **Remove animations** in Android accessibility settings, force-stop, and reopen. Confirm the overlay does not animate and disappears cleanly.
 3. Edit a plant, open **Picture**, and confirm there is one **Change image** button with the camera icon and no separate **Take photo**, rationale, or **Continue** step.
 4. Tap **Change image** and confirm one Android chooser offers both the gallery and the camera. Choose a gallery photo, confirm the preview, and save.
@@ -158,6 +158,20 @@ Cloud object lifecycle is not account-deletion complete. A photo referenced by a
 11. On Android, inspect the backup and device-transfer rules or a transfer export. Confirm `app_webview/` and `plantjes_session.xml` are excluded.
 
 **Pass:** sign-out and password change delete the local journal and sync history; the two-step confirm always reverts; every signed-out cold start gates the journal behind **Sign in** / **Use local**; the local journal survives restarts; and the WebView data and session are excluded from Android backup.
+
+## M. Android backup export and restore (#138)
+
+1. On the cloud APK, add a plant with a photo, then open **Account** → **Local backup** → **Export backup**.
+2. Keep or edit the name and tap **Export**. Confirm Android's system Save-as picker opens with the requested `plantjes-backup-YYYY-MM-DD.plantjes` name.
+3. Choose a folder such as **Downloads** and confirm the picker closes. Confirm the dialog reports success only after that.
+4. Use the device file manager or `adb shell ls -la /sdcard/Download` to confirm the `.plantjes` file exists and is non-empty.
+5. Import that file in a clean install or browser profile. Confirm plants, locations, photos, notes and care fields match the source journal.
+6. Repeat **Export backup** and tap **Cancel** in the Save-as picker. Confirm the export dialog stays open, no success message appears, and no file is created.
+7. Sign in to a cloud account on a device that still holds local-only plants, then cancel the safety-backup picker. Confirm the local journal is not replaced and the Account status explains that the backup was not saved.
+8. Confirm the APK still declares no storage permission and Android app info lists only the expected permissions.
+9. Repeat the same export on desktop and confirm the normal browser download still works.
+
+**Pass:** Android opens the Save-as picker, writes the file to the chosen folder, restores it without data loss, and never reports success on cancel or failure. Desktop export is unchanged.
 
 ## Results to record
 
