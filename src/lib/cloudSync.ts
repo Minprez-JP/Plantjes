@@ -496,9 +496,12 @@ export async function adoptCloudSnapshot(session: CloudSession): Promise<void> {
   ])
   const hadLocalData = localPlants.length > 0 || localLocations.length > 0
   if (hadLocalData) {
-    // Export before any destructive change. If the backup cannot be created,
-    // do not overwrite the local journal.
-    await downloadPlantjesBackup(localPlants, localLocations, backupFileName(new Date()))
+    // Export before any destructive change. A cancelled Save-as or a failed
+    // write must abort the adoption, not just log it.
+    const result = await downloadPlantjesBackup(localPlants, localLocations, backupFileName(new Date()))
+    if (result !== 'saved') {
+      throw new Error('The local journal could not be backed up, so it was not replaced.')
+    }
   }
 
   await plantDatabase.outbox.where('accountId').equals(accountId).delete()

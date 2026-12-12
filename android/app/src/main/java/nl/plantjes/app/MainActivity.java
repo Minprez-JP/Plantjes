@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
         // WebView on the first page load.
         registerPlugin(SecureSessionPlugin.class);
         registerPlugin(PlantjesImagePickerPlugin.class);
+        registerPlugin(PlantjesBackupPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 

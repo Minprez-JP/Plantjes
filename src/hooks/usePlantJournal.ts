@@ -34,7 +34,7 @@ const NOTE_ERROR =
 const LOCATION_ERROR =
   'The location could not be saved. Browser storage may be full or unavailable.'
 const EXPORT_ERROR =
-  'The backup could not be created. Try again, or use a browser that allows local downloads.'
+  'The backup could not be saved. Try again, and make sure the chosen folder is writable.'
 const IMPORT_ERROR =
   'The backup could not be imported. Browser storage may be full or unavailable, so your existing plants were not changed.'
 
@@ -344,7 +344,8 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
     setExportError('')
 
     try {
-      await downloadPlantjesBackup(plants, locations, fileName)
+      const result = await downloadPlantjesBackup(plants, locations, fileName)
+      if (result === 'cancelled') return false
       setExportOpen(false)
       return true
     } catch {

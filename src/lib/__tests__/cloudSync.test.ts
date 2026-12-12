@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => {
     uploadPlantPhoto: vi.fn(),
     downloadPlantPhoto: vi.fn(),
   }
-  const downloadPlantjesBackup = vi.fn(async () => {})
+  const downloadPlantjesBackup = vi.fn(async () => 'saved')
   const plantDatabase = {
     plants: {
       toArray: vi.fn(async () => state.plants.map((plant) => ({ ...plant }))),
@@ -146,7 +146,7 @@ function reset() {
   mocks.photos.isCloudPhotoConfigured.mockReset().mockReturnValue(false)
   mocks.photos.uploadPlantPhoto.mockReset()
   mocks.photos.downloadPlantPhoto.mockReset()
-  mocks.downloadPlantjesBackup.mockReset().mockResolvedValue(undefined)
+  mocks.downloadPlantjesBackup.mockReset().mockResolvedValue('saved')
 }
 
 afterEach(reset)
@@ -476,6 +476,17 @@ describe('cloud sync', () => {
     mocks.downloadPlantjesBackup.mockRejectedValueOnce(new Error('download failed'))
 
     await expect(adoptCloudSnapshot(session)).rejects.toThrow('download failed')
+
+    expect(mocks.state.plants).toHaveLength(1)
+    expect(mocks.state.plants[0].name).toBe('Local only')
+    expect(mocks.apiRequest).not.toHaveBeenCalled()
+  })
+
+  it('keeps local data when first-login backup is cancelled', async () => {
+    mocks.state.plants.push({ ...localPlant, id: 1, name: 'Local only' })
+    mocks.downloadPlantjesBackup.mockResolvedValueOnce('cancelled')
+
+    await expect(adoptCloudSnapshot(session)).rejects.toThrow(/not replaced/)
 
     expect(mocks.state.plants).toHaveLength(1)
     expect(mocks.state.plants[0].name).toBe('Local only')

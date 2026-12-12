@@ -1,3 +1,4 @@
+import { registerPlugin } from '@capacitor/core'
 import type { FertilizerType, Plant, PlantLocation } from '../db'
 import {
   ACCEPTED_IMAGE_TYPES,
@@ -18,6 +19,7 @@ import {
 } from './constants'
 import { normalizeLocationName, sortLocations, validateLocationName } from './locations'
 import { normalizeNote } from './notes'
+import { isNativeMobilePlatform } from './platform'
 import { isWinterHardy } from './plants'
 
 export const BACKUP_FORMAT = 'plantjes'
@@ -151,14 +153,45 @@ export function defaultBackupName(date = new Date()) {
   return `plantjes-backup-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
-/** Builds and downloads a `.plantjes` backup using the browser download flow. */
+interface NativeBackupSaveResponse {
+  status?: string
+  reason?: string
+}
+
+interface PlantjesBackupPlugin {
+  save(options: { fileName: string; content: string }): Promise<NativeBackupSaveResponse>
+}
+
+// Registered on web and native. It is only called inside a native WebView, so
+// the browser keeps using its blob-anchor download.
+const PlantjesBackup = registerPlugin<PlantjesBackupPlugin>('PlantjesBackup')
+
+export type BackupSaveResult = 'saved' | 'cancelled'
+
+/**
+ * Builds the `.plantjes` document and hands it to the platform saver.
+ *
+ * Web keeps the browser download. Android WebView ignores blob downloads, so
+ * the native plugin opens the system Save-as picker and writes the JSON
+ * itself. `cancelled` means nothing was written: callers keep the export
+ * dialog open and abort any destructive operation that needed the backup.
+ */
 export async function downloadPlantjesBackup(
   plants: readonly Plant[],
   locations: readonly PlantLocation[],
   fileName: string,
-): Promise<void> {
+): Promise<BackupSaveResult> {
   const backup = await buildPlantjesDocument(plants, locations)
-  const blob = new Blob([JSON.stringify(backup, null, 2)], {
+  const content = JSON.stringify(backup, null, 2)
+
+  if (isNativeMobilePlatform()) {
+    const response = await PlantjesBackup.save({ fileName, content })
+    if (response.status === 'saved') return 'saved'
+    if (response.status === 'cancelled') return 'cancelled'
+    throw new Error('The backup file could not be saved.')
+  }
+
+  const blob = new Blob([content], {
     type: 'application/json',
   })
   const url = URL.createObjectURL(blob)
@@ -174,6 +207,8 @@ export async function downloadPlantjesBackup(
   } finally {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
+
+  return 'saved'
 }
 
 const UNSAFE_FILENAME = /[\\/:*?"<>|\u0000-\u001f\u007f]/

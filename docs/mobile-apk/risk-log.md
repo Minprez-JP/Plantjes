@@ -11,13 +11,13 @@ Owner for every item: maintainer unless stated otherwise. Status is reviewed wee
 | R-05 | Signing keystore is lost or committed | M / H | Generate outside repo, store in maintainer-controlled secret store, never commit passwords; document rotation/loss impact | Before first release build | 2026-12-30 | #41 |
 | R-06 | Desktop and Android platform configuration drift on `main` | H / H | Single protected `main`; shared changes and platform folders reviewed in the same PR; desktop + Android build from the same commit; pre-release build check | Every relevant PR and release build | Weekly | #45 |
 | R-07 | Limited device coverage hides API-level or OEM-specific failures | M / M | Minimum matrix: current emulator, one older supported API, one physical device; record accepted gaps with owner/date | M4 planning | 2027-01-08 | #42 |
-| R-08 | Backup import/export or data-clearing causes user-perceived data loss | M / H | Verify round trip on device; document export before clear/uninstall/rollback; reject malformed files visibly | M2 and M4 | 2027-01-13 | #36, #44 |
+| R-08 | Backup import/export or data-clearing causes user-perceived data loss | M / H | Verify round trip on device; Android **Export backup** uses the system Save-as picker and reports success only after the file is written; document export before clear/uninstall/rollback; reject malformed files visibly | M2 and M4 | 2027-01-13 | #36, #44, #138 |
 | R-09 | Capacitor or Android tooling upgrades break the pinned build | M / M | Pin dependencies and tooling, commit platform project, test from clean clone before release | Dependency update PR | 2026-12-30 | #34, #40, #41 |
 | R-10 | Part-time schedule slips past 2027-01-13 | H / M | Apply timeline slip rules; reduce UX polish first; never ship before security/data gates | Weekly board review | Weekly | #32, #42, #43 |
 | R-11 | Legacy `archive/v2-mobile` or `archive/mobile-branch` is mistaken for the active branch | M / M | State `main` as canonical in `MOBILE_RELEASE.md`, docs and board; keep both archived branches read-only and delete-protected | Branch setup and docs review | 2026-11-25 | #31, #32 |
 | R-12 | The Android cloud refresh token persists on the device, so device compromise or a leaked backup could expose the session | M / H | Store it only in `EncryptedSharedPreferences` backed by the Android Keystore; exclude `plantjes_session.xml` from cloud backup and device transfer; clear it on sign-out, password change and token revocation; the 30-day refresh expiry and global sign-out bound the window | Mobile cloud build and every auth/storage change | 2027-03-08 | #124, #45 |
 | R-13 | A shared browser or phone keeps the previous account's journal in IndexedDB after sign-out, or shows it on a signed-out cold start | M / H | Logout and password change clear `plants`, `locations`, `syncState` and `outbox` in one transaction and drop in-memory rows; a start window replaces the shell on every signed-out cloud cold start and offers only **Sign in** / **Use local**; Android also excludes `app_webview/` from backup and transfer so a wipe cannot be undone by a restore | Every auth/storage change and the shared-device test in `docs/cloud-pilot-manual-test.md` | 2027-03-08 | #130, #45 |
-| R-14 | Excluding the WebView journal from Android backup means a local-only journal does not follow a device migration | M / M | Keep **Export backup** prominent in both account surfaces and the release notes; document that the journal stays on the device unless a `.plantjes` file is exported first | Every backup/restore or backup-rule change | 2027-03-08 | #130, #36 |
+| R-14 | Excluding the WebView journal from Android backup means a local-only journal does not follow a device migration | M / M | Keep **Export backup** prominent in both account surfaces and the release notes; Android saves through the system Save-as picker to the user's chosen folder; document that the journal stays on the device unless a `.plantjes` file is exported first | Every backup/restore or backup-rule change | 2027-03-08 | #130, #36, #138 |
 
 ## Decision record template
 
@@ -59,3 +59,14 @@ Rationale: on a shared device, a valid cloud session must not leave the previous
 Owner: maintainer
 Review / expiry date: 2027-03-08
 Linked issue: #130, #36, #45
+
+### 2026-12-12 — R-08/R-14, Android backup export (#138)
+
+Date: 2026-12-12
+Decision / risk ID: R-08, R-14
+Evidence (issue, commit, device, command output): #138; `android/app/src/main/java/nl/plantjes/app/PlantjesBackupPlugin.java`, `MainActivity.java`, `src/lib/backup.ts`, `src/lib/cloudSync.ts`, `src/hooks/usePlantJournal.ts`; unit tests in `src/lib/__tests__/backupSave.test.ts` and `cloudSync.test.ts`; `npm test`, `npm run build`, `npm run verify:mobile-shell`; OnePlus NE2213 (Android 16) round trip with an 11-plant journal: 1,062,368-byte `.plantjes` file written to the chosen folder, picker cancel kept the dialog open, and `dumpsys activity exit-info`/`dumpsys dropbox` showed no process exit.
+Decision (go / accepted): accepted, verified on device.
+Rationale: Android WebView ignores blob downloads, so the previous export reported success without writing a file and the first-login safety backup could clear the local journal after a silent no-op. Export now routes native builds to the `PlantjesBackup` plugin, which launches `ACTION_CREATE_DOCUMENT` and writes the UTF-8 JSON through `ContentResolver`. The caller only closes the dialog on `saved`; `cancelled` keeps the dialog open, and `failed` shows the export error. First cloud login aborts adoption unless the safety backup is really saved. The plugin stages the JSON in the app cache and removes it from the pending Capacitor call before opening the picker: Capacitor serialises that call into the activity saved state, and a photo-heavy backup exceeded the Binder limit and killed the process while the picker was open (0-byte file). No storage permission, dependency or network target was added; the web build keeps the browser download.
+Owner: maintainer
+Review / expiry date: 2027-01-13
+Linked issue: #138, #36, #44, #55
