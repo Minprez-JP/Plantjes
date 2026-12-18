@@ -134,11 +134,14 @@ Import is a replace operation, not a merge. The confirmation dialog shows plant,
 
 ## Watering and collection logic
 
-The date helpers live in `src/lib/dates.ts`; row derivation, filtering, and range formatting live in `src/lib/plants.ts`.
+The date helpers live in `src/lib/dates.ts`; recurring-interval resolution lives in `src/lib/careSchedule.ts`; row derivation, filtering, and range formatting live in `src/lib/plants.ts`.
 
-- `daysUntilWatered(plant)` calculates `waterEveryDays - floor((now - lastWateredAt) / 24 hours)`. It keeps using the legacy interval in #146; #144 moves due calculations to the resolved schedule.
-- `daysUntilFertilized(plant)` calculates `fertilizeEveryDays - floor((now - lastFertilizedAt) / 24 hours)` when feeding is enabled. It returns `null` when feeding is not tracked and `0` when an interval exists but `lastFertilizedAt` is missing, so such records are due immediately instead of being permanently scheduled but never due. It also keeps using the legacy interval until #144.
-- `nextFertilizedAt(plant)` returns the next feed date, or `null` when feeding is not tracked; a missing timestamp is treated as due now.
+`resolveWateringInterval` and `resolveFeedingInterval` choose the interval from the local calendar date being evaluated. Window ends are inclusive; equal start and end dates mean the whole year; a smaller end date wraps over New Year. Watering always has a result because an active override wins and otherwise the stored default, legacy interval, or seven-day fallback applies. Feeding returns `null` outside every window and for an explicitly empty schedule. Overlapping stored windows are malformed and fail closed: watering uses its default and feeding is untracked. Invalid windows and intervals are ignored, so malformed data cannot throw or make a plant permanently unschedulable.
+
+- `daysUntilWatered(plant)` calculates `resolvedIntervalDays - floor((now - lastWateredAt) / 24 hours)` from the schedule covering `now`.
+- `daysUntilFertilized(plant)` calculates the same expression from the active feeding window. It returns `null` when feeding is not tracked and `0` when an interval exists but `lastFertilizedAt` is missing, so such records are due immediately instead of being permanently scheduled but never due.
+- `nextWateredAt(plant)` returns the next watering date from the resolved interval; a missing or invalid timestamp is treated as due now.
+- `nextFertilizedAt(plant)` returns the next feed date from the active window, or `null` when feeding is not tracked; a missing timestamp is treated as due now.
 - A result of zero or less means the plant is due. Due plants are sorted by most overdue first.
 - `formatDue` and `formatLastWatered` turn watering day counts into short labels. Feeding uses the overview date formatter instead of a separate due-label helper.
 - `toPlantRows` precomputes both `daysLeft` and `fertilizerDaysLeft` per plant. `selectDueRows` and `selectFertilizerDueRows` derive due plants from all plants, independent of the current collection search/filter. `countTrackedFeeding` counts plants with an interval, and `formatNextFeeding` returns `Due now`, the earliest upcoming date, or `Not scheduled`. The watering list and feeding list each display at most five entries and report any additional count.
