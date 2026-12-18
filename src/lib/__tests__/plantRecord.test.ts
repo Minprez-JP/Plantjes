@@ -242,6 +242,31 @@ describe('buildPlantRecord', () => {
     })
   })
 
+  it('preserves feeding windows while the add/edit form updates other fields', () => {
+    const feedingWindows = [{ startDate: '03-01', endDate: '08-31', intervalDays: 14 }]
+    const previous = makePlant({
+      fertilizeEveryDays: 30,
+      fertilizerType: 'Liquid feed',
+      lastFertilizedAt: '2026-01-01T12:00:00.000Z',
+      feedingSchedule: { windows: feedingWindows },
+    })
+
+    const record = buildPlantRecord({
+      values: {
+        ...FORM,
+        waterEveryDays: 7,
+        fertilizeEveryDays: 30,
+        fertilizerType: 'Liquid feed',
+      },
+      previous,
+      now: NOW_ISO,
+    })
+
+    expect(record.feedingSchedule).toEqual({ windows: feedingWindows })
+    expect(record.fertilizeEveryDays).toBe(14)
+    expect(record.lastFertilizedAt).toBe('2026-01-01T12:00:00.000Z')
+  })
+
   it('clears the feeding schedule when the form disables feeding', () => {
     const previous = makePlant({
       fertilizeEveryDays: 30,

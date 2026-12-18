@@ -4,7 +4,7 @@ import { CARE_FILTERS, FALLBACK_PLANT_IMAGE } from '../lib/constants'
 import { formatDue } from '../lib/dates'
 import { useObjectUrl } from '../hooks/useObjectUrl'
 import { filterPlantRows, isWateringDue, listPlantLocations } from '../lib/plants'
-import type { CareFilter, Filter, PlantFilters, PlantRow } from '../types'
+import type { CareFilter, CareType, Filter, PlantFilters, PlantRow } from '../types'
 import type { Plant } from '../db'
 import { EmptyState } from './EmptyState'
 import { FilterSelect, type FilterSelectOption } from './FilterSelect'
@@ -24,6 +24,7 @@ interface CollectionSectionProps {
   onAdd: () => void
   onEdit: (plant: Plant) => void
   onEditCare: (plant: Plant) => void
+  onEditSchedule: (plant: Plant, type: CareType) => void
   onOpenNote: (plant: Plant) => void
   onWater: (plant: Plant) => void
   onWaterMany: (plants: readonly Plant[]) => Promise<boolean>
@@ -42,6 +43,7 @@ export function CollectionSection({
   onAdd,
   onEdit,
   onEditCare,
+  onEditSchedule,
   onOpenNote,
   onWater,
   onWaterMany,
@@ -334,13 +336,14 @@ export function CollectionSection({
         )
       ) : (
         <div className={mobile ? 'plant-grid mobile-plant-browse' : 'plant-grid'}>
-          {visibleRows.map(({ plant, daysLeft, fertilizerDaysLeft }) =>
+          {visibleRows.map(({ plant, daysLeft, fertilizerDaysLeft, now }) =>
             mobile ? (
               <MobilePlantBrowseRow
                 key={plant.id}
                 plant={plant}
                 daysLeft={daysLeft}
                 fertilizerDaysLeft={fertilizerDaysLeft}
+                now={now}
                 expanded={expandedId === plant.id}
                 onToggle={() =>
                   setExpandedId((current) => (current === plant.id ? undefined : plant.id))
@@ -349,6 +352,7 @@ export function CollectionSection({
                 onFertilize={onFertilize}
                 onEdit={onEdit}
                 onEditCare={onEditCare}
+                onEditSchedule={onEditSchedule}
                 onOpenNote={onOpenNote}
                 onDelete={onDelete}
                 rowRef={(node) => {
@@ -363,10 +367,12 @@ export function CollectionSection({
                 plant={plant}
                 daysLeft={daysLeft}
                 fertilizerDaysLeft={fertilizerDaysLeft}
+                now={now}
                 onWater={onWater}
                 onFertilize={onFertilize}
                 onEdit={onEdit}
                 onEditCare={onEditCare}
+                onEditSchedule={onEditSchedule}
                 onOpenNote={onOpenNote}
                 onDelete={onDelete}
               />
@@ -461,12 +467,14 @@ interface MobilePlantBrowseRowProps {
   plant: Plant
   daysLeft: number
   fertilizerDaysLeft: number | null
+  now?: number
   expanded: boolean
   onToggle: () => void
   onWater: (plant: Plant) => void
   onFertilize: (plant: Plant) => void
   onEdit: (plant: Plant) => void
   onEditCare: (plant: Plant) => void
+  onEditSchedule: (plant: Plant, type: CareType) => void
   onOpenNote: (plant: Plant) => void
   onDelete: (plant: Plant) => void
   rowRef: (node: HTMLElement | null) => void
@@ -476,12 +484,14 @@ function MobilePlantBrowseRow({
   plant,
   daysLeft,
   fertilizerDaysLeft,
+  now,
   expanded,
   onToggle,
   onWater,
   onFertilize,
   onEdit,
   onEditCare,
+  onEditSchedule,
   onOpenNote,
   onDelete,
   rowRef,
@@ -536,10 +546,12 @@ function MobilePlantBrowseRow({
             plant={plant}
             daysLeft={daysLeft}
             fertilizerDaysLeft={fertilizerDaysLeft}
+            now={now}
             onWater={onWater}
             onFertilize={onFertilize}
             onEdit={onEdit}
             onEditCare={onEditCare}
+            onEditSchedule={onEditSchedule}
             onOpenNote={onOpenNote}
             onDelete={onDelete}
             showPhoto={false}

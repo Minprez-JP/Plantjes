@@ -28,6 +28,7 @@ function cardProps(plant: Plant) {
     onFertilize: noop,
     onEdit: noop,
     onEditCare: noop,
+    onEditSchedule: noop,
     onOpenNote: noop,
     onDelete: noop,
   }

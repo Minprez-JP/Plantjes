@@ -57,6 +57,7 @@ export function toPlantRows(plants: Plant[], now = Date.now()): PlantRow[] {
     plant,
     daysLeft: daysUntilWatered(plant, now),
     fertilizerDaysLeft: daysUntilFertilized(plant, now),
+    now,
   }))
 }
 

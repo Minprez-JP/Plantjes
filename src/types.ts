@@ -5,6 +5,9 @@ export type Filter = 'All plants' | 'Indoors' | 'Outdoors'
 /** Care-state narrowing applied on top of the environment tabs. */
 export type CareFilter = 'Any care' | 'Needs water' | 'Needs feeding'
 
+/** The two recurring care schedules edited from a plant card. */
+export type CareType = 'watering' | 'feeding'
+
 /** Everything the collection toolbar uses to narrow the visible plant rows. */
 export interface PlantFilters {
   environment: Filter
@@ -59,6 +62,8 @@ export interface PlantRow {
   plant: Plant
   daysLeft: number
   fertilizerDaysLeft: number | null
+  /** The same instant used for the countdowns, so cards can resolve a window. */
+  now?: number
 }
 
 export interface PlantFormSubmission {
