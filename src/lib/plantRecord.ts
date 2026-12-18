@@ -59,22 +59,28 @@ export function buildPlantRecord({
   const imageRemoved = imageBlob === undefined
   const imageReplaced = !imageUnchanged && !imageRemoved
   const feedingFields = resolveFeedingFields(values, previous, now)
+  const previousFeedingWindows = previous?.feedingSchedule
+    && Array.isArray(previous.feedingSchedule.windows)
+    ? previous.feedingSchedule.windows
+    : []
+  const hasFeedingWindows = previousFeedingWindows.length > 0
   const scheduleFields = normalizeCareScheduleFields({
     waterEveryDays: values.waterEveryDays,
     lastWateredAt: previous?.lastWateredAt ?? now,
     wateringSchedule: {
-      // The form still owns the default interval; the schedule editor (#143)
-      // will own both the default and the windows.
+      // The form still owns the default interval; the schedule editor owns the
+      // windows, so a form save keeps whatever windows are already stored.
       defaultIntervalDays: values.waterEveryDays,
       windows: previous?.wateringSchedule?.windows ?? [],
     },
-    fertilizeEveryDays: values.fertilizeEveryDays,
+    fertilizeEveryDays: hasFeedingWindows ? undefined : values.fertilizeEveryDays,
     lastFertilizedAt: feedingFields.lastFertilizedAt,
-    // The existing form keeps the legacy feeding interval as its source of
-    // truth; #143 moves that responsibility to the schedule editor.
+    // The form keeps working with one interval when a plant has no custom
+    // windows. Once windows exist, the schedule editor is their source of
+    // truth and a form save must not replace them with a whole-year window.
     feedingSchedule: values.fertilizeEveryDays === undefined
       ? { windows: [] }
-      : undefined,
+      : hasFeedingWindows ? { windows: previousFeedingWindows } : undefined,
   }, now)
 
   return {

@@ -18,7 +18,7 @@ import type { Plant } from '../db'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { useLogoutConfirm } from '../hooks/useLogoutConfirm'
 import { listPlantLocations, selectRoomRows } from '../lib/plants'
-import type { PlantRow } from '../types'
+import type { CareType, PlantRow } from '../types'
 import { CloudSignInForm } from './CloudSignInForm'
 import { CollectionSection } from './CollectionSection'
 import { FilterSelect } from './FilterSelect'
@@ -74,6 +74,7 @@ interface MobileShellProps {
   onAddPlant: () => void
   onEditPlant: (plant: Plant) => void
   onOpenCare: (plant: Plant) => void
+  onEditSchedule: (plant: Plant, type: CareType) => void
   onOpenNote: (plant: Plant) => void
   onWater: (plant: Plant) => void
   onWaterMany: (plants: readonly Plant[]) => Promise<boolean>
@@ -106,6 +107,7 @@ export function MobileShell({
   onAddPlant,
   onEditPlant,
   onOpenCare,
+  onEditSchedule,
   onOpenNote,
   onWater,
   onWaterMany,
@@ -206,6 +208,7 @@ export function MobileShell({
               onAdd={onAddPlant}
               onEdit={onEditPlant}
               onEditCare={onOpenCare}
+              onEditSchedule={onEditSchedule}
               onOpenNote={onOpenNote}
               onWater={onWater}
               onWaterMany={onWaterMany}

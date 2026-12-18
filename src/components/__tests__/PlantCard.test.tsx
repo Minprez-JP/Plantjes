@@ -7,8 +7,13 @@ import { PlantCard } from '../PlantCard'
 
 afterEach(cleanup)
 
-function renderCard(notes: string, overrides: Partial<Plant> = {}) {
+function renderCard(
+  notes: string,
+  overrides: Partial<Plant> = {},
+  cardOverrides: Partial<Parameters<typeof PlantCard>[0]> = {},
+) {
   const onEditCare = vi.fn()
+  const onEditSchedule = vi.fn()
   render(
     <PlantCard
       plant={makePlant({ notes, ...overrides })}
@@ -18,11 +23,13 @@ function renderCard(notes: string, overrides: Partial<Plant> = {}) {
       onFertilize={vi.fn()}
       onEdit={vi.fn()}
       onEditCare={onEditCare}
+      onEditSchedule={onEditSchedule}
       onOpenNote={vi.fn()}
       onDelete={vi.fn()}
+      {...cardOverrides}
     />,
   )
-  return { onEditCare }
+  return { onEditCare, onEditSchedule }
 }
 
 describe('PlantCard note button', () => {
@@ -66,5 +73,67 @@ describe('PlantCard care details', () => {
 
     expect(screen.queryByRole('button', { name: /pruning details for test plant/i })).toBeNull()
     expect(screen.queryByText(/grows to 150 cm/i)).toBeNull()
+  })
+})
+
+describe('PlantCard schedules', () => {
+  const wateringSchedule = {
+    defaultIntervalDays: 14,
+    windows: [{ startDate: '09-01', endDate: '03-31', intervalDays: 28 }],
+  }
+
+  it('shows the interval resolved for the current date instead of only the default', () => {
+    const winterNow = new Date(2026, 10, 15, 12).getTime()
+    renderCard('', { wateringSchedule }, { now: winterNow })
+
+    expect(screen.getByText('Every 28 days · 1 September to 31 March')).toBeTruthy()
+  })
+
+  it('shows the default watering interval outside its override windows', () => {
+    const summerNow = new Date(2026, 6, 15, 12).getTime()
+    renderCard('', { wateringSchedule }, { now: summerNow })
+
+    expect(screen.getByText('Every 14 days')).toBeTruthy()
+  })
+
+  it('shows Not scheduled outside a feeding window and hides the feed action', () => {
+    const summerNow = new Date(2026, 6, 15, 12).getTime()
+    renderCard('', {
+      feedingSchedule: {
+        windows: [{ startDate: '03-01', endDate: '05-31', intervalDays: 14 }],
+      },
+    }, { now: summerNow, fertilizerDaysLeft: null })
+
+    expect(screen.getByText('Not scheduled')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /fertilize|feed now/i })).toBeNull()
+  })
+
+  it('shows the active feeding window and feed action during it', () => {
+    const springNow = new Date(2026, 3, 15, 12).getTime()
+    renderCard('', {
+      feedingSchedule: {
+        windows: [{ startDate: '03-01', endDate: '05-31', intervalDays: 14 }],
+      },
+    }, { now: springNow, fertilizerDaysLeft: 5 })
+
+    expect(screen.getByText('Every 14 days · 1 March to 31 May')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /fertilize/i })).toBeTruthy()
+  })
+
+  it('opens watering and feeding schedule editors from the card actions', () => {
+    const plantOverrides: Partial<Plant> = {
+      wateringSchedule,
+      feedingSchedule: {
+        windows: [{ startDate: '03-01', endDate: '05-31', intervalDays: 14 }],
+      },
+    }
+    const { onEditSchedule } = renderCard('', plantOverrides)
+
+    fireEvent.click(screen.getByRole('button', { name: /edit watering schedule for test plant/i }))
+    fireEvent.click(screen.getByRole('button', { name: /edit feeding schedule for test plant/i }))
+
+    expect(onEditSchedule).toHaveBeenCalledTimes(2)
+    expect(onEditSchedule.mock.calls[0]?.[1]).toBe('watering')
+    expect(onEditSchedule.mock.calls[1]?.[1]).toBe('feeding')
   })
 })

@@ -1,4 +1,5 @@
 import type { CareSchedule, CareScheduleWindow, Plant } from '../db'
+import type { CareType } from '../types'
 import {
   DEFAULT_WATERING_DAYS,
   MAX_CARE_SCHEDULE_WINDOWS,
@@ -46,6 +47,11 @@ function isMonthDay(value: unknown): value is string {
   // Year 2000 is a leap year, so 02-29 is accepted for recurring windows.
   const daysInMonth = new Date(Date.UTC(2000, month, 0)).getUTCDate()
   return day <= daysInMonth
+}
+
+/** Shared by the editor preview so it never labels an impossible date as valid. */
+export function isValidMonthDay(value: string) {
+  return isMonthDay(value)
 }
 
 function isWholeDayInterval(value: unknown, maxDays: number): value is number {
@@ -109,11 +115,6 @@ function monthDayNumber(value: string) {
   return month * 100 + day
 }
 
-function monthDayParts(value: string) {
-  const [month, day] = value.split('-').map(Number)
-  return { month, day }
-}
-
 /**
  * Equal start and end dates mean the whole year. Otherwise the range is
  * inclusive and a smaller end date wraps over New Year.
@@ -128,43 +129,53 @@ function windowCoversDay(window: CareScheduleWindow, date: Date) {
     : day >= start || day <= end
 }
 
-/** Expands a window into leap-year day keys so wraparound overlap is exact. */
+function leapYearDayKey(value: string) {
+  const [month, day] = value.split('-').map(Number)
+  return Math.floor((Date.UTC(2000, month - 1, day) - Date.UTC(2000, 0, 1)) / MS_PER_DAY)
+}
+
+const DAYS_IN_LEAP_YEAR = 366
+
+/**
+ * Expands a window into leap-year day-of-year keys so annual overlap is exact
+ * even when one of the windows wraps over New Year.
+ */
 function windowDayKeys(window: CareScheduleWindow) {
   const keys = new Set<number>()
-  const start = monthDayParts(window.startDate)
-  const end = monthDayParts(window.endDate)
-  const leapYear = 2000
-  const yearStart = Date.UTC(leapYear, 0, 1)
-  const dayCount = 366
+  const start = leapYearDayKey(window.startDate)
+  const end = leapYearDayKey(window.endDate)
 
   if (window.startDate === window.endDate) {
-    for (let index = 0; index < dayCount; index += 1) keys.add(yearStart + index * MS_PER_DAY)
+    for (let day = 0; day < DAYS_IN_LEAP_YEAR; day += 1) keys.add(day)
     return keys
   }
 
-  const startsAt = Date.UTC(leapYear, start.month - 1, start.day)
-  const endsAt = Date.UTC(
-    monthDayNumber(window.endDate) < monthDayNumber(window.startDate)
-      ? leapYear + 1
-      : leapYear,
-    end.month - 1,
-    end.day,
-  )
-  for (let time = startsAt; time <= endsAt; time += MS_PER_DAY) keys.add(time)
+  if (start <= end) {
+    for (let day = start; day <= end; day += 1) keys.add(day)
+    return keys
+  }
+
+  for (let day = start; day < DAYS_IN_LEAP_YEAR; day += 1) keys.add(day)
+  for (let day = 0; day <= end; day += 1) keys.add(day)
   return keys
 }
 
-/** Overlapping stored windows are treated as malformed and ignored by callers. */
-function hasOverlappingWindows(windows: readonly CareScheduleWindow[]) {
+/** Index of the first window that overlaps an earlier one, or `-1`. */
+export function findOverlappingWindowIndex(windows: readonly CareScheduleWindow[]) {
   for (let first = 0; first < windows.length; first += 1) {
     const firstKeys = windowDayKeys(windows[first])
     for (let second = first + 1; second < windows.length; second += 1) {
       for (const key of windowDayKeys(windows[second])) {
-        if (firstKeys.has(key)) return true
+        if (firstKeys.has(key)) return second
       }
     }
   }
-  return false
+  return -1
+}
+
+/** Overlapping stored windows are treated as malformed and ignored by callers. */
+function hasOverlappingWindows(windows: readonly CareScheduleWindow[]) {
+  return findOverlappingWindowIndex(windows) !== -1
 }
 
 /**
@@ -300,4 +311,209 @@ export function scheduleFieldsDiffer(stored: Plant, normalized: Plant): boolean 
     || stored.fertilizeEveryDays !== normalized.fertilizeEveryDays
     || stored.lastWateredAt !== normalized.lastWateredAt
     || stored.lastFertilizedAt !== normalized.lastFertilizedAt
+}
+
+export type ParsedCareSchedule =
+  | { ok: true; schedule: CareSchedule }
+  | { ok: false; error: string; field: string }
+
+type ParsedNumber =
+  | { ok: true; value: number }
+  | { ok: false; error: string }
+
+type ParsedMonthDay =
+  | { ok: true; value: string }
+  | { ok: false; error: string; field: string }
+
+function parseWholeNumber(
+  value: FormDataEntryValue | null,
+  min: number,
+  max: number,
+  label: string,
+): ParsedNumber {
+  const raw = typeof value === 'string' ? value.trim() : ''
+  if (!/^\d+$/.test(raw)) {
+    return { ok: false, error: `${label} must be a whole number.` }
+  }
+  const parsed = Number(raw)
+  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
+    return { ok: false, error: `${label} must be from ${min} to ${max}.` }
+  }
+  return { ok: true, value: parsed }
+}
+
+function readMonthDay(
+  data: FormData,
+  prefix: 'start' | 'end',
+  index: number,
+  label: string,
+): ParsedMonthDay {
+  const monthField = `${prefix}Month-${index}`
+  const dayField = `${prefix}Day-${index}`
+  const month = parseWholeNumber(data.get(monthField), 1, 12, `${label} month`)
+  if (!month.ok) return { ok: false, error: month.error, field: monthField }
+  const day = parseWholeNumber(data.get(dayField), 1, 31, `${label} day`)
+  if (!day.ok) return { ok: false, error: day.error, field: dayField }
+
+  const monthDay = `${String(month.value).padStart(2, '0')}-${String(day.value).padStart(2, '0')}`
+  if (!isMonthDay(monthDay)) {
+    return {
+      ok: false,
+      error: `${label} day is not valid for the selected month.`,
+      field: dayField,
+    }
+  }
+  return { ok: true, value: monthDay }
+}
+
+/**
+ * Validates an editor submission at the form boundary. Errors name the exact
+ * control so the dialog can focus and mark it. Empty feeding windows are a
+ * valid way to stop tracking feeding.
+ */
+export function parseScheduleForm(type: CareType, data: FormData): ParsedCareSchedule {
+  const count = parseWholeNumber(
+    data.get('windowCount'),
+    0,
+    MAX_CARE_SCHEDULE_WINDOWS,
+    'Window count',
+  )
+  if (!count.ok) return { ok: false, error: count.error ?? '', field: 'windowCount' }
+
+  let defaultIntervalDays: number | undefined
+  if (type === 'watering') {
+    const parsed = parseWholeNumber(
+      data.get('defaultIntervalDays'),
+      1,
+      MAX_WATERING_DAYS,
+      'Default watering interval',
+    )
+    if (!parsed.ok) {
+      return { ok: false, error: parsed.error ?? '', field: 'defaultIntervalDays' }
+    }
+    defaultIntervalDays = parsed.value
+  }
+
+  const maxDays = type === 'watering' ? MAX_WATERING_DAYS : MAX_FEEDING_DAYS
+  const windows: CareScheduleWindow[] = []
+  for (let index = 0; index < (count.value ?? 0); index += 1) {
+    const startDate = readMonthDay(data, 'start', index, 'Start date')
+    if (!startDate.ok) {
+      return { ok: false, error: startDate.error ?? '', field: startDate.field ?? '' }
+    }
+    const endDate = readMonthDay(data, 'end', index, 'End date')
+    if (!endDate.ok) {
+      return { ok: false, error: endDate.error ?? '', field: endDate.field ?? '' }
+    }
+    const interval = parseWholeNumber(
+      data.get(`intervalDays-${index}`),
+      1,
+      maxDays,
+      'Window interval',
+    )
+    if (!interval.ok) {
+      return { ok: false, error: interval.error ?? '', field: `intervalDays-${index}` }
+    }
+
+    windows.push({
+      startDate: startDate.value ?? '',
+      endDate: endDate.value ?? '',
+      intervalDays: interval.value ?? 0,
+    })
+  }
+
+  const overlap = findOverlappingWindowIndex(windows)
+  if (overlap !== -1) {
+    return {
+      ok: false,
+      error: 'Windows cannot overlap. Change the dates before saving.',
+      field: `startMonth-${overlap}`,
+    }
+  }
+
+  return {
+    ok: true,
+    schedule: defaultIntervalDays === undefined
+      ? { windows }
+      : { defaultIntervalDays, windows },
+  }
+}
+
+const MONTH_FORMATTER = new Intl.DateTimeFormat('en-US', { month: 'long' })
+
+/** Formats an `MM-DD` window date without a year, accepting 29 February. */
+export function formatMonthDay(value: string) {
+  if (!isMonthDay(value)) return value
+  const [month, day] = value.split('-').map(Number)
+  return `${day} ${MONTH_FORMATTER.format(new Date(2000, month - 1, 1))}`
+}
+
+/** Example: `Water every 28 days from 1 September to 31 March`. */
+export function formatCareWindow(window: CareScheduleWindow, type: CareType) {
+  const verb = type === 'watering' ? 'Water' : 'Feed'
+  const day = window.intervalDays === 1 ? 'day' : 'days'
+  const period = window.startDate === window.endDate
+    ? 'all year'
+    : `from ${formatMonthDay(window.startDate)} to ${formatMonthDay(window.endDate)}`
+  return `${verb} every ${window.intervalDays} ${day} ${period}`
+}
+
+/** Card-facing label for the interval resolved at the evaluated date. */
+export function formatResolvedCareDetail(resolved: ResolvedCareInterval | null) {
+  if (!resolved) return 'Not scheduled'
+  const interval = `Every ${resolved.intervalDays} ${resolved.intervalDays === 1 ? 'day' : 'days'}`
+  const window = resolved.window
+  if (!window) return interval
+  const wholeYear = window.startDate === window.endDate
+    || (window.startDate === WHOLE_YEAR_START && window.endDate === WHOLE_YEAR_END)
+  if (wholeYear) return interval
+  return `${interval} · ${formatMonthDay(window.startDate)} to ${formatMonthDay(window.endDate)}`
+}
+
+/**
+ * Applies an editor result to the persisted plant. Legacy interval fields are
+ * mirrored so the existing due helpers stay consistent until #142 switches
+ * every consumer to the resolver; feeding windows remain the source of truth.
+ */
+export function applyCareSchedule(
+  plant: Plant,
+  type: CareType,
+  schedule: CareSchedule,
+  now: string,
+): Partial<Plant> {
+  if (type === 'watering') {
+    const normalized = normalizeCareScheduleFields({
+      waterEveryDays: schedule.defaultIntervalDays ?? plant.waterEveryDays,
+      lastWateredAt: plant.lastWateredAt,
+      wateringSchedule: schedule,
+      fertilizeEveryDays: plant.fertilizeEveryDays,
+      lastFertilizedAt: plant.lastFertilizedAt,
+      feedingSchedule: plant.feedingSchedule,
+    }, now)
+    return {
+      waterEveryDays: normalized.waterEveryDays,
+      wateringSchedule: normalized.wateringSchedule,
+    }
+  }
+
+  const hasWindows = schedule.windows.length > 0
+  const active = resolveFeedingInterval({
+    fertilizeEveryDays: undefined,
+    feedingSchedule: schedule,
+  }, new Date(now))
+  const legacyIntervalDays = hasWindows
+    ? active?.intervalDays ?? schedule.windows[0]?.intervalDays
+    : undefined
+  const normalized = normalizeCareScheduleFields({
+    ...plant,
+    fertilizeEveryDays: legacyIntervalDays,
+    lastFertilizedAt: hasWindows ? plant.lastFertilizedAt : undefined,
+    feedingSchedule: schedule,
+  }, now)
+  return {
+    fertilizeEveryDays: normalized.fertilizeEveryDays,
+    lastFertilizedAt: normalized.lastFertilizedAt,
+    feedingSchedule: normalized.feedingSchedule,
+    fertilizerType: hasWindows ? plant.fertilizerType : undefined,
+  }
 }
