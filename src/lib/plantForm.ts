@@ -3,6 +3,7 @@ import type { CareDetails, PlantFormSubmission, PlantFormTab, PlantFormValues } 
 import { findLocationByName } from './locations'
 import {
   ACCEPTED_IMAGE_TYPES,
+  DEFAULT_WATERING_DAYS,
   EDIBILITY_OPTIONS,
   ENVIRONMENTS,
   FERTILIZER_TYPE_OPTIONS,
@@ -26,7 +27,7 @@ export const EMPTY_PLANT_FORM: PlantFormValues = {
   environment: 'Indoor',
   location: '',
   light: LIGHT_OPTIONS[0],
-  waterEveryDays: 7,
+  waterEveryDays: DEFAULT_WATERING_DAYS,
   fertilizerType: undefined,
   fertilizeEveryDays: undefined,
   draftSensitive: false,

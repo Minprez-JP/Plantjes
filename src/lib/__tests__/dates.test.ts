@@ -4,6 +4,7 @@ import {
   daysUntilWatered,
   formatLastWatered,
   nextFertilizedAt,
+  nextWateredAt,
 } from '../dates'
 import { NOW, NOW_ISO, makePlant } from './helpers'
 
@@ -16,6 +17,43 @@ describe('daysUntilWatered', () => {
   it('returns zero or less when watering is due', () => {
     const plant = makePlant({ waterEveryDays: 3, lastWateredAt: '2026-01-01T12:00:00.000Z' })
     expect(daysUntilWatered(plant, NOW)).toBeLessThanOrEqual(0)
+  })
+
+  it('uses the active schedule interval for the evaluated date', () => {
+    const lastWatered = new Date(2026, 8, 25, 12).getTime()
+    const now = new Date(2026, 9, 1, 12).getTime()
+    const plant = makePlant({
+      lastWateredAt: new Date(lastWatered).toISOString(),
+      wateringSchedule: {
+        defaultIntervalDays: 14,
+        windows: [{ startDate: '09-01', endDate: '03-31', intervalDays: 28 }],
+      },
+    })
+
+    expect(daysUntilWatered(plant, now)).toBe(22)
+  })
+})
+
+describe('nextWateredAt', () => {
+  it('adds the active schedule interval to the last watering', () => {
+    const lastWatered = new Date(2026, 8, 25, 12)
+    const plant = makePlant({
+      lastWateredAt: lastWatered.toISOString(),
+      wateringSchedule: {
+        defaultIntervalDays: 14,
+        windows: [{ startDate: '09-01', endDate: '03-31', intervalDays: 28 }],
+      },
+    })
+
+    expect(nextWateredAt(plant, new Date(2026, 9, 1, 12).getTime()).toISOString()).toBe(
+      new Date(2026, 9, 23, 12).toISOString(),
+    )
+  })
+
+  it('treats a missing timestamp as due now', () => {
+    const plant = makePlant({ lastWateredAt: '' })
+
+    expect(nextWateredAt(plant, NOW).toISOString()).toBe(NOW_ISO)
   })
 })
 
@@ -43,6 +81,16 @@ describe('daysUntilFertilized', () => {
     })
     expect(daysUntilFertilized(plant, NOW)).toBeLessThanOrEqual(0)
   })
+
+  it('returns null outside the feeding window', () => {
+    const plant = makePlant({
+      feedingSchedule: {
+        windows: [{ startDate: '03-01', endDate: '08-31', intervalDays: 14 }],
+      },
+    })
+
+    expect(daysUntilFertilized(plant, new Date(2026, 8, 1, 12).getTime())).toBeNull()
+  })
 })
 
 describe('nextFertilizedAt', () => {
@@ -61,6 +109,19 @@ describe('nextFertilizedAt', () => {
       NOW,
     )
     expect(next?.toISOString()).toBe('2026-01-31T12:00:00.000Z')
+  })
+
+  it('adds the active window interval to the last feeding timestamp', () => {
+    const lastFed = new Date(2026, 4, 20, 12)
+    const plant = makePlant({
+      lastFertilizedAt: lastFed.toISOString(),
+      feedingSchedule: {
+        windows: [{ startDate: '03-01', endDate: '08-31', intervalDays: 14 }],
+      },
+    })
+
+    const next = nextFertilizedAt(plant, new Date(2026, 4, 25, 12).getTime())
+    expect(next?.toISOString()).toBe(new Date(2026, 5, 3, 12).toISOString())
   })
 })
 

@@ -33,7 +33,10 @@ export const MAX_PLANT_HEIGHT_CM = 100_000
 
 export const MAX_WATERING_DAYS = 365
 export const MAX_FEEDING_DAYS = 365
+export const DEFAULT_WATERING_DAYS = 7
 export const DEFAULT_FEEDING_DAYS = 30
+/** Enough seasonal overrides for multiple care phases without unbounded records. */
+export const MAX_CARE_SCHEDULE_WINDOWS = 12
 
 /** Plausible stored temperature bounds in °C. */
 export const MIN_TEMPERATURE_C = -100

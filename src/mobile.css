@@ -976,6 +976,28 @@
   font-size: var(--text-lg);
 }
 
+.mobile-shell .schedule-window {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.mobile-shell .schedule-window-title,
+.mobile-shell .schedule-window-remove {
+  grid-column: 1 / -1;
+}
+
+.mobile-shell .schedule-window-remove {
+  min-height: 48px;
+}
+
+.mobile-shell .schedule-add-row {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.mobile-shell .schedule-add-row .button {
+  min-height: 48px;
+}
+
 .mobile-shell .note-body {
   min-height: 0;
   padding: var(--space-3) 0 var(--space-5);

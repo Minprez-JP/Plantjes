@@ -36,6 +36,23 @@ export interface CloudPhotoUpload {
   bytes: number
 }
 
+/**
+ * A recurring annual care window. Dates are `MM-DD` strings because the window
+ * has no year and repeats; both ends are inclusive. A window whose end date is
+ * earlier than its start date wraps over New Year.
+ */
+export interface CareScheduleWindow {
+  startDate: string
+  endDate: string
+  intervalDays: number
+}
+
+/** A default interval plus any seasonal overrides for one care type. */
+export interface CareSchedule {
+  defaultIntervalDays?: number
+  windows: CareScheduleWindow[]
+}
+
 export interface Plant {
   id?: number
   name: string
@@ -45,9 +62,12 @@ export interface Plant {
   light: string
   waterEveryDays: number
   lastWateredAt: string
+  wateringSchedule?: CareSchedule
   fertilizerType?: FertilizerType
   fertilizeEveryDays?: number
   lastFertilizedAt?: string
+  /** Feeding is active only inside these windows; an empty list means untracked. */
+  feedingSchedule?: CareSchedule
   minTemperature?: number
   maxTemperature?: number
   winterHardy: boolean

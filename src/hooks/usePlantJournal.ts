@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { plantDatabase, type Plant, type PlantLocation } from '../db'
+import {
+  plantDatabase,
+  type CareSchedule,
+  type Plant,
+  type PlantLocation,
+} from '../db'
 import { optimizeImageBlob } from '../image'
 import { downloadPlantjesBackup, type ParsedPlantjesSuccess } from '../lib/backup'
+import {
+  applyCareSchedule,
+  normalizePlantSchedules,
+  scheduleFieldsDiffer,
+} from '../lib/careSchedule'
 import { sortLocations, validateLocationName } from '../lib/locations'
 import { parseNote } from '../lib/notes'
 import { buildPlantRecord } from '../lib/plantRecord'
@@ -12,7 +22,13 @@ import {
   selectDueRows,
   toPlantRows,
 } from '../lib/plants'
-import type { AddLocationResult, CareDetails, PlantFormSubmission, PlantRow } from '../types'
+import type {
+  AddLocationResult,
+  CareDetails,
+  CareType,
+  PlantFormSubmission,
+  PlantRow,
+} from '../types'
 import { useStoredPhotoBackfill } from './useStoredPhotoBackfill'
 
 const LOAD_ERROR =
@@ -29,6 +45,8 @@ const REMOVE_ERROR =
   'The plant could not be removed. Browser storage may be unavailable.'
 const CARE_ERROR =
   'The care details could not be saved. Browser storage may be full or unavailable.'
+const SCHEDULE_ERROR =
+  'The care schedule could not be saved. Browser storage may be full or unavailable.'
 const NOTE_ERROR =
   'The note could not be saved. Browser storage may be full or unavailable.'
 const LOCATION_ERROR =
@@ -58,6 +76,9 @@ export interface PlantJournal {
   saveError: string
   carePlant: Plant | null
   careError: string
+  schedulePlant: Plant | null
+  scheduleType: CareType | null
+  scheduleError: string
   notePlant: Plant | null
   noteError: string
   exportOpen: boolean
@@ -72,6 +93,9 @@ export interface PlantJournal {
   openCareDetails: (plant: Plant) => void
   closeCareDetails: () => void
   saveCare: (details: CareDetails) => Promise<void>
+  openSchedule: (plant: Plant, type: CareType) => void
+  closeSchedule: () => void
+  saveSchedule: (schedule: CareSchedule) => Promise<void>
   openNote: (plant: Plant) => void
   closeNote: () => void
   saveNote: (note: string) => Promise<void>
@@ -104,6 +128,9 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
   const [saveError, setSaveError] = useState('')
   const [carePlant, setCarePlant] = useState<Plant | null>(null)
   const [careError, setCareError] = useState('')
+  const [schedulePlant, setSchedulePlant] = useState<Plant | null>(null)
+  const [scheduleType, setScheduleType] = useState<CareType | null>(null)
+  const [scheduleError, setScheduleError] = useState('')
   const [notePlant, setNotePlant] = useState<Plant | null>(null)
   const [noteError, setNoteError] = useState('')
   const [exportOpen, setExportOpen] = useState(false)
@@ -120,8 +147,25 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
           plantDatabase.plants.toArray(),
           plantDatabase.locations.toArray(),
         ])
+        // Schedules are non-indexed fields, so migration rewrites only the
+        // records that still need them instead of bumping the Dexie version.
+        const migrationNow = new Date(now()).toISOString()
+        const normalizedPlants = storedPlants.map((plant) => (
+          normalizePlantSchedules(plant, migrationNow)
+        ))
+        const migratedPlants = normalizedPlants.filter((plant, index) => (
+          scheduleFieldsDiffer(storedPlants[index], plant)
+        ))
+        if (migratedPlants.length) {
+          try {
+            await plantDatabase.plants.bulkPut(migratedPlants)
+          } catch {
+            // Keep the normalized copy in memory if the write fails.
+          }
+        }
+
         if (!cancelled) {
-          setPlants(storedPlants)
+          setPlants(normalizedPlants)
           setLocations(sortLocations(storedLocations))
           setLoadError('')
         }
@@ -135,7 +179,7 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [now])
 
   useStoredPhotoBackfill(plants, setPlants)
 
@@ -150,11 +194,13 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
   /** Re-reads the database after cloud sync writes photos or remote fields. */
   const reloadPlants = useCallback(async () => {
     try {
-      setPlants(await plantDatabase.plants.toArray())
+      const storedPlants = await plantDatabase.plants.toArray()
+      const migrationNow = new Date(now()).toISOString()
+      setPlants(storedPlants.map((plant) => normalizePlantSchedules(plant, migrationNow)))
     } catch {
       // Keep the in-memory collection if a re-read fails.
     }
-  }, [])
+  }, [now])
 
   /**
    * Drop every in-memory journal reference after the database was wiped on
@@ -167,11 +213,14 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
     setFormOpen(false)
     setEditingPlant(null)
     setCarePlant(null)
+    setSchedulePlant(null)
+    setScheduleType(null)
     setNotePlant(null)
     setExportOpen(false)
     setImportOpen(false)
     setSaveError('')
     setCareError('')
+    setScheduleError('')
     setNoteError('')
     setExportError('')
     setImportError('')
@@ -299,6 +348,40 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
     }
   }, [carePlant])
 
+  const openSchedule = useCallback((plant: Plant, type: CareType) => {
+    setSchedulePlant(plant)
+    setScheduleType(type)
+    setScheduleError('')
+  }, [])
+
+  const closeSchedule = useCallback(() => {
+    setSchedulePlant(null)
+    setScheduleType(null)
+    setScheduleError('')
+  }, [])
+
+  const saveSchedule = useCallback(async (schedule: CareSchedule) => {
+    if (schedulePlant?.id === undefined || scheduleType === null) return
+    setScheduleError('')
+
+    try {
+      const updates = applyCareSchedule(
+        schedulePlant,
+        scheduleType,
+        schedule,
+        new Date(now()).toISOString(),
+      )
+      await plantDatabase.plants.update(schedulePlant.id, updates)
+      setPlants((current) => current.map((item) => (
+        item.id === schedulePlant.id ? { ...item, ...updates } : item
+      )))
+      setSchedulePlant(null)
+      setScheduleType(null)
+    } catch {
+      setScheduleError(SCHEDULE_ERROR)
+    }
+  }, [now, schedulePlant, scheduleType])
+
   const openNote = useCallback((plant: Plant) => {
     setNotePlant(plant)
     setNoteError('')
@@ -373,6 +456,10 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
     setImportError('')
 
     try {
+      const migrationNow = new Date(now()).toISOString()
+      const importedPlants = backup.plants.map((plant) => (
+        normalizePlantSchedules(plant, migrationNow)
+      ))
       const { plantIds, locationIds } = await plantDatabase.transaction(
         'rw',
         plantDatabase.plants,
@@ -381,8 +468,8 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
           await plantDatabase.plants.clear()
           await plantDatabase.locations.clear()
 
-          const savedPlantIds = backup.plants.length
-            ? await plantDatabase.plants.bulkAdd(backup.plants, { allKeys: true })
+          const savedPlantIds = importedPlants.length
+            ? await plantDatabase.plants.bulkAdd(importedPlants, { allKeys: true })
             : []
           const savedLocationIds = backup.locations.length
             ? await plantDatabase.locations.bulkAdd(backup.locations, { allKeys: true })
@@ -392,7 +479,7 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
         },
       )
 
-      setPlants(backup.plants.map((plant, index) => ({ ...plant, id: plantIds[index] })))
+      setPlants(importedPlants.map((plant, index) => ({ ...plant, id: plantIds[index] })))
       setLocations(sortLocations(
         backup.locations.map((location, index) => ({ ...location, id: locationIds[index] })),
       ))
@@ -402,6 +489,9 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
       setSaveError('')
       setCarePlant(null)
       setCareError('')
+      setSchedulePlant(null)
+      setScheduleType(null)
+      setScheduleError('')
       setNotePlant(null)
       setNoteError('')
       setActionError('')
@@ -410,7 +500,7 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
       setImportError(IMPORT_ERROR)
       return false
     }
-  }, [])
+  }, [now])
 
   const waterPlant = useCallback(async (plant: Plant) => {
     if (plant.id === undefined) return
@@ -489,6 +579,9 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
       setPlants((current) => current.filter((item) => item.id !== plant.id))
       setEditingPlant((current) => (current?.id === plant.id ? null : current))
       setCarePlant((current) => (current?.id === plant.id ? null : current))
+      setSchedulePlant(null)
+      setScheduleType(null)
+      setScheduleError('')
       setNotePlant((current) => (current?.id === plant.id ? null : current))
       setActionError('')
     } catch {
@@ -512,6 +605,9 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
     saveError,
     carePlant,
     careError,
+    schedulePlant,
+    scheduleType,
+    scheduleError,
     notePlant,
     noteError,
     exportOpen,
@@ -526,6 +622,9 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
     openCareDetails,
     closeCareDetails,
     saveCare,
+    openSchedule,
+    closeSchedule,
+    saveSchedule,
     openNote,
     closeNote,
     saveNote,
