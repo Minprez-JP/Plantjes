@@ -1,5 +1,6 @@
 import type { Plant, FertilizerType } from '../db'
 import type { PlantFormValues } from '../types'
+import { normalizeCareScheduleFields } from './careSchedule'
 import { isWinterHardy } from './plants'
 
 type FeedingSource = Pick<PlantFormValues, 'fertilizeEveryDays' | 'fertilizerType'>
@@ -57,12 +58,31 @@ export function buildPlantRecord({
   const imageUnchanged = imageBlob !== undefined && imageBlob === previous?.imageBlob
   const imageRemoved = imageBlob === undefined
   const imageReplaced = !imageUnchanged && !imageRemoved
+  const feedingFields = resolveFeedingFields(values, previous, now)
+  const scheduleFields = normalizeCareScheduleFields({
+    waterEveryDays: values.waterEveryDays,
+    lastWateredAt: previous?.lastWateredAt ?? now,
+    wateringSchedule: {
+      // The form still owns the default interval; the schedule editor (#143)
+      // will own both the default and the windows.
+      defaultIntervalDays: values.waterEveryDays,
+      windows: previous?.wateringSchedule?.windows ?? [],
+    },
+    fertilizeEveryDays: values.fertilizeEveryDays,
+    lastFertilizedAt: feedingFields.lastFertilizedAt,
+    // The existing form keeps the legacy feeding interval as its source of
+    // truth; #143 moves that responsibility to the schedule editor.
+    feedingSchedule: values.fertilizeEveryDays === undefined
+      ? { windows: [] }
+      : undefined,
+  }, now)
 
   return {
     ...values,
     // Notes live in their own dialog, so the plant form no longer carries them.
     notes: previous?.notes ?? '',
-    ...resolveFeedingFields(values, previous, now),
+    ...feedingFields,
+    ...scheduleFields,
     imageBlob,
     imageOptimized: imageBlob ? imageOptimized : false,
     // Keep the old cloud key while a replacement uploads so other devices keep

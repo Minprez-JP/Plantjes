@@ -35,6 +35,8 @@ export type PlantFormValues = Omit<
   | 'imageCloudKey'
   | 'photoUpload'
   | 'notes'
+  | 'wateringSchedule'
+  | 'feedingSchedule'
 >
 
 /** Optional pruning and soil fields, editable from the care shortcut dialog. */

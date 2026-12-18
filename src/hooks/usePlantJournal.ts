@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { plantDatabase, type Plant, type PlantLocation } from '../db'
 import { optimizeImageBlob } from '../image'
 import { downloadPlantjesBackup, type ParsedPlantjesSuccess } from '../lib/backup'
+import { normalizePlantSchedules, scheduleFieldsDiffer } from '../lib/careSchedule'
 import { sortLocations, validateLocationName } from '../lib/locations'
 import { parseNote } from '../lib/notes'
 import { buildPlantRecord } from '../lib/plantRecord'
@@ -120,8 +121,25 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
           plantDatabase.plants.toArray(),
           plantDatabase.locations.toArray(),
         ])
+        // Schedules are non-indexed fields, so migration rewrites only the
+        // records that still need them instead of bumping the Dexie version.
+        const migrationNow = new Date(now()).toISOString()
+        const normalizedPlants = storedPlants.map((plant) => (
+          normalizePlantSchedules(plant, migrationNow)
+        ))
+        const migratedPlants = normalizedPlants.filter((plant, index) => (
+          scheduleFieldsDiffer(storedPlants[index], plant)
+        ))
+        if (migratedPlants.length) {
+          try {
+            await plantDatabase.plants.bulkPut(migratedPlants)
+          } catch {
+            // Keep the normalized copy in memory if the write fails.
+          }
+        }
+
         if (!cancelled) {
-          setPlants(storedPlants)
+          setPlants(normalizedPlants)
           setLocations(sortLocations(storedLocations))
           setLoadError('')
         }
@@ -135,7 +153,7 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [now])
 
   useStoredPhotoBackfill(plants, setPlants)
 
@@ -150,11 +168,13 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
   /** Re-reads the database after cloud sync writes photos or remote fields. */
   const reloadPlants = useCallback(async () => {
     try {
-      setPlants(await plantDatabase.plants.toArray())
+      const storedPlants = await plantDatabase.plants.toArray()
+      const migrationNow = new Date(now()).toISOString()
+      setPlants(storedPlants.map((plant) => normalizePlantSchedules(plant, migrationNow)))
     } catch {
       // Keep the in-memory collection if a re-read fails.
     }
-  }, [])
+  }, [now])
 
   /**
    * Drop every in-memory journal reference after the database was wiped on
@@ -373,6 +393,10 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
     setImportError('')
 
     try {
+      const migrationNow = new Date(now()).toISOString()
+      const importedPlants = backup.plants.map((plant) => (
+        normalizePlantSchedules(plant, migrationNow)
+      ))
       const { plantIds, locationIds } = await plantDatabase.transaction(
         'rw',
         plantDatabase.plants,
@@ -381,8 +405,8 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
           await plantDatabase.plants.clear()
           await plantDatabase.locations.clear()
 
-          const savedPlantIds = backup.plants.length
-            ? await plantDatabase.plants.bulkAdd(backup.plants, { allKeys: true })
+          const savedPlantIds = importedPlants.length
+            ? await plantDatabase.plants.bulkAdd(importedPlants, { allKeys: true })
             : []
           const savedLocationIds = backup.locations.length
             ? await plantDatabase.locations.bulkAdd(backup.locations, { allKeys: true })
@@ -392,7 +416,7 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
         },
       )
 
-      setPlants(backup.plants.map((plant, index) => ({ ...plant, id: plantIds[index] })))
+      setPlants(importedPlants.map((plant, index) => ({ ...plant, id: plantIds[index] })))
       setLocations(sortLocations(
         backup.locations.map((location, index) => ({ ...location, id: locationIds[index] })),
       ))
@@ -410,7 +434,7 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
       setImportError(IMPORT_ERROR)
       return false
     }
-  }, [])
+  }, [now])
 
   const waterPlant = useCallback(async (plant: Plant) => {
     if (plant.id === undefined) return

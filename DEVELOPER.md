@@ -78,7 +78,7 @@ There is no API server or shared application state outside the browser database.
 - `PlantLocation`, a saved location with its display name and comparison key.
 - `plantDatabase`, an instance of `PlantDatabase` extending Dexie.
 
-The database name is `tend-plant-journal`, a pre-release identifier retained so existing journals keep loading; it is not the product name. Renaming it requires a migration that copies records from the old database. The `plants` table uses schema `++id, name, environment, location`; `id` is the auto-increment primary key, and `name`, `environment`, and `location` are indexed. The other plant fields are stored on each record but are not indexed. The optional soil, feeding, and pruning fields were added without a schema version bump for the same reason. The `locations` table uses schema `++id, &normalizedName`; the unique index is the final duplicate guard, and `name` holds the display spelling.
+The database name is `tend-plant-journal`, a pre-release identifier retained so existing journals keep loading; it is not the product name. Renaming it requires a migration that copies records from the old database. The `plants` table uses schema `++id, name, environment, location`; `id` is the auto-increment primary key, and `name`, `environment`, and `location` are indexed. The other plant fields are stored on each record but are not indexed. The optional soil, feeding, pruning, and care-schedule fields were added without a schema version bump for the same reason. The `locations` table uses schema `++id, &normalizedName`; the unique index is the final duplicate guard, and `name` holds the display spelling.
 
 Plant fields are:
 
@@ -90,11 +90,13 @@ Plant fields are:
 | `light`, `minTemperature`, `maxTemperature`, `minHumidity`, `maxHumidity` | Recorded care preferences; temperatures are optional whole-number Celsius values from -100 to 100 and humidity is an optional whole-number percentage range. Neither is measured automatically. |
 | `winterHardy` | Derived boolean: `true` when `minTemperature` is set and `<= -10`, otherwise `false`. It is stored with every plant but is only displayed on outdoor plant cards that have a minimum temperature; it is not an editable form field. |
 | `draftSensitive` | Boolean set from the indoor-only "Not resistant to drafts" checkbox. It is always `false` for outdoor plants and is only displayed on indoor cards when `true`. |
-| `waterEveryDays` | Positive integer interval used for due calculations. |
+| `waterEveryDays` | Legacy positive integer interval kept for compatibility; `wateringSchedule.defaultIntervalDays` is the schedule source of truth. |
 | `lastWateredAt` | ISO timestamp of the most recent watering action. |
+| `wateringSchedule` | Optional `CareSchedule`: a required-in-practice default interval plus up to `MAX_CARE_SCHEDULE_WINDOWS` annual override windows. |
 | `fertilizerType` | Optional allowlisted fertilizer type, or `undefined` when feeding is disabled. |
-| `fertilizeEveryDays` | Optional positive integer interval used for due calculations only while a plant is being tracked for feeding. |
+| `fertilizeEveryDays` | Legacy optional positive integer interval kept for compatibility; feeding windows decide whether feeding is tracked. |
 | `lastFertilizedAt` | ISO timestamp of the most recent fertilizing action; cleared when feeding is disabled. |
+| `feedingSchedule` | Optional `CareSchedule` with no default interval. Each `MM-DD` window is inclusive and may wrap New Year; an empty window list means feeding is untracked. |
 | `createdAt` | ISO timestamp set when the record is first created. |
 | `notes` | User-entered free text managed by the note dialog; line breaks are preserved and the stored value is trimmed. Empty or whitespace-only notes count as missing. |
 | `edibility`, `toxicity` | Edible yes/no selection and toxic-for-pets selection. |
@@ -105,6 +107,8 @@ Plant fields are:
 | `imageOptimized` | Optional flag set after a photo has been compressed or checked, so the startup pass does not re-encode it on every load. |
 
 When adding a plant, `createdAt`, `lastWateredAt`, and the feeding timestamp are initialized to the current time when the schedule is enabled. Editing uses `put` with the existing ID and preserves the existing watering and feeding timestamps for active schedules. Soil and pruning details are part of `PlantFormValues`, so the Soil and Care tabs write the same record as the other fields; the pre-filled controls mean an edit keeps existing values unless the user changes them. Notes are deliberately not part of `PlantFormValues`: `buildPlantRecord` carries `previous.notes` forward when the add/edit form saves, and the note dialog updates only `notes`. Watering updates only `lastWateredAt`; fertilizing updates only `lastFertilizedAt`. Saving the pruning shortcut dialog updates only the pruning fields. Deletion removes the record after browser confirmation.
+
+`src/lib/careSchedule.ts` owns the recurring-care model and its compatibility migration. `normalizeCareScheduleFields` keeps a valid stored schedule; otherwise it fills the watering default from `waterEveryDays` and converts a legacy `fertilizeEveryDays` into a whole-year `01-01` to `12-31` window. An explicitly empty feeding window list stays untracked even when a legacy interval remains. Invalid month/day values, non-positive or non-integer intervals, and extra windows are dropped. A missing or invalid `lastFertilizedAt` is healed to the load time only when a feeding window is active; watering timestamps missing from malformed records are healed the same way. `normalizePlantSchedules` is applied on Dexie load, after cloud reload, on import, and when `buildPlantRecord` saves. `usePlantJournal` writes migrated records back with `bulkPut` but keeps the in-memory copy if that write fails, so an old journal never becomes unreadable because of the migration. The legacy interval fields stay on the record until later issues switch due calculations, editors, backups, and cloud sync to the schedule fields.
 
 The photo upload is read from the form as a `File`, downscaled to at most 1600 px on its longest side, and re-encoded (WebP where supported, otherwise JPEG) before being written with the plant record. Re-encoding is skipped when the source is already small or cannot be decoded, and the smaller of the original and optimized blob is kept. New uploads are marked with `imageOptimized`; the startup pass marks older photos after checking them once. IndexedDB structured-clones the blob, so it remains stored across page reloads. Since `imageBlob` and `imageOptimized` are not indexed fields, adding them does not require changing the current Dexie object-store schema version; pre-existing records simply have no blob until a photo is uploaded. Removing a stored photo clears `imageBlob` and resets `imageOptimized` on the updated record.
 
@@ -132,8 +136,8 @@ Import is a replace operation, not a merge. The confirmation dialog shows plant,
 
 The date helpers live in `src/lib/dates.ts`; row derivation, filtering, and range formatting live in `src/lib/plants.ts`.
 
-- `daysUntilWatered(plant)` calculates `waterEveryDays - floor((now - lastWateredAt) / 24 hours)`.
-- `daysUntilFertilized(plant)` calculates `fertilizeEveryDays - floor((now - lastFertilizedAt) / 24 hours)` when feeding is enabled. It returns `null` when feeding is not tracked and `0` when an interval exists but `lastFertilizedAt` is missing, so such records are due immediately instead of being permanently scheduled but never due.
+- `daysUntilWatered(plant)` calculates `waterEveryDays - floor((now - lastWateredAt) / 24 hours)`. It keeps using the legacy interval in #146; #144 moves due calculations to the resolved schedule.
+- `daysUntilFertilized(plant)` calculates `fertilizeEveryDays - floor((now - lastFertilizedAt) / 24 hours)` when feeding is enabled. It returns `null` when feeding is not tracked and `0` when an interval exists but `lastFertilizedAt` is missing, so such records are due immediately instead of being permanently scheduled but never due. It also keeps using the legacy interval until #144.
 - `nextFertilizedAt(plant)` returns the next feed date, or `null` when feeding is not tracked; a missing timestamp is treated as due now.
 - A result of zero or less means the plant is due. Due plants are sorted by most overdue first.
 - `formatDue` and `formatLastWatered` turn watering day counts into short labels. Feeding uses the overview date formatter instead of a separate due-label helper.
