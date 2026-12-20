@@ -276,7 +276,8 @@ offers **Sign in** (the shared `CloudSignInForm`, including the existing
 password challenge) or **Use local**. Nothing personal is mounted behind it, so
 neither sighted users nor screen readers see the previous account. A session
 restored from `sessionStorage` or the encrypted Android store skips the window;
-the local-only `mobile` build has no cloud configuration and never shows it. The
+builds without an API base have no cloud configuration and never show it. The
+Android build always has one, so it shows the window like the browser build. The
 splash on Android waits for `!loading && !cloud.restoring`, so the window cannot
 flash before a restored session arrives. A valid local journal is kept across
 restarts and only removed by logout or password change; an offline expired
@@ -305,8 +306,8 @@ lasts under two seconds; the journal itself announces its own status.
 ### Self-hosted assets
 
 The app makes no third-party runtime requests. Optional cloud builds call only
-the explicitly configured Plantjes API. The default Android build remains
-local-only; `mobile-cloud` opts into the API. Fonts are latin subsets in
+the explicitly configured Plantjes API. The Android build is always
+`mobile-cloud`, which embeds that API origin. Fonts are latin subsets in
 `public/fonts` declared with `@font-face` in `src/styles.css`; decorative photos
 are in `public/images`. Their licences are committed alongside them
 (`public/fonts/OFL-*.txt`), and the full asset inventory is in
@@ -318,9 +319,9 @@ Fonts, Unsplash URLs, or other remote assets.
 `vite.config.ts` defines `securityMeta()`, an `apply: 'build'` plugin that injects
 a CSP meta tag into production `index.html`. It runs only for builds, so Vite's
 dev server and HMR are unaffected. `connect-src` is `'self'` by default; an
-explicit browser or `mobile-cloud` build adds only the configured Plantjes API
-origin. The ordinary `mobile` build forces the API base empty and retains
-same-origin `connect-src`.
+explicit browser build or the Android `mobile-cloud` build adds only the
+configured Plantjes API origin. Builds without an API base stay same-origin, and
+`mobile-cloud` fails if the API base is unset.
 
 - `default-src`, `script-src`, `style-src`, `font-src`, `base-uri`, and
   `form-action` are limited to `'self'`.

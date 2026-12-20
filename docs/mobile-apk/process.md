@@ -71,15 +71,14 @@ Impact checklist:
 6. Does it change a security control or alert suppression rationale?
 7. Does the migration/change log need a new row?
 
-Rule: platform-specific behaviour stays in `android/`/`ios/`. No third-party egress is allowed. The opt-in `mobile-cloud` build may reach only the configured Plantjes HTTPS API; document and test any networking/permission change in issue #45 and the risk log.
+Rule: platform-specific behaviour stays in `android/`/`ios/`. No third-party egress is allowed. The Android build (`mobile-cloud`) may reach only the configured Plantjes HTTPS API; document and test any networking/permission change in issue #45 and the risk log.
 
 ## Packaging workflow (target state after MOB-04)
 
 ```sh
 npm ci
 npm test
-npm run mobile:build        # local-only Android build in dist/, then cap sync
-npm run mobile:build        # includes configured Plantjes cloud endpoints when present
+npm run mobile:build        # Android build (mode mobile-cloud): needs VITE_PLANTJES_API_BASE, then cap sync
 npm run open:android        # opens the native Android project
 ```
 

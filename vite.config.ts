@@ -32,8 +32,12 @@ function securityMeta(
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const mobileBuild = mode === 'mobile' || mode === 'mobile-cloud'
   const apiBase = env.VITE_PLANTJES_API_BASE ?? ''
+  // The Android build is always cloud-enabled; a missing API base would ship a
+  // build that reports "Cloud API is not configured" on every device.
+  if (mode === 'mobile-cloud' && !apiBase.trim()) {
+    throw new Error('mobile-cloud builds need VITE_PLANTJES_API_BASE. Set it in .env.local or the environment.')
+  }
   const photoUploadOrigin = env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN ?? ''
   const photoCdnOrigin = env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN ?? ''
   return {

@@ -174,8 +174,9 @@ section.
 
 - Android is a packaging target for the same bundle, not a separate product:
   no remote `server.url` and no native rewrite of React or Dexie. Desktop and
-  Android builds come from the same commit. Cloud sync is opt-in in the
-  `mobile-cloud` build mode and may contact only the configured Plantjes API.
+  Android builds come from the same commit. `mobile-cloud` is the only Android
+  build mode and always embeds the configured Plantjes API origin; cloud sync is
+  opt-in at sign-in.
 - Keep the WebView shell checks passing: `viewport-fit=cover`,
   `interactive-widget=resizes-content`, `windowSoftInputMode="adjustResize"`,
   the INTERNET permission only for API networking, and the CSS import order
@@ -190,9 +191,10 @@ section.
   `versionName` aligned with `package.json` and increment `versionCode` for
   every release.
 - Platform-specific behavior belongs in `android/`, `capacitor.config.ts` and
-  `src/mobile.css`. The default `mobile` build remains local-only; the
-  `mobile-cloud` build adds only the configured API origin to CSP. Record any
-  accepted risk in the risk log with an owner and review date.
+  `src/mobile.css`. The Android build (`npm run mobile:build`, mode
+  `mobile-cloud`) adds only the configured API and photo origins to CSP and fails
+  if `VITE_PLANTJES_API_BASE` is unset. Record any accepted risk in the risk log
+  with an owner and review date.
 
 ### Security-first defaults
 

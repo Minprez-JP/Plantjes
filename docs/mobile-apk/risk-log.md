@@ -70,3 +70,12 @@ Rationale: Android WebView ignores blob downloads, so the previous export report
 Owner: maintainer
 Review / expiry date: 2027-01-13
 Linked issue: #138, #36, #44, #55
+
+### 2026-12-20 - R-15, Android build always embeds the cloud API origin (#159)
+
+Evidence (issue, commit, command output): #159; `vite.config.ts` (`mobile-cloud` is the only Android mode and fails without `VITE_PLANTJES_API_BASE`); `scripts/security/production-build.test.mjs`; `npm run mobile:build` output checked for the API host in `index.html` CSP and bundle; the published v1.5.3 APK had no API host and reported `Cloud API is not configured`.
+Decision (go / accepted): accepted by the maintainer.
+Rationale: a missing API base silently produced a broken Android build. Every Android build now embeds the configured Plantjes API origin and optional photo origins in `connect-src` and `img-src`, so the default Android CSP is no longer same-origin. The origins are fixed at build time, come only from the configured environment, and carry no third-party requests. The Android start window and sign-in form now appear on Android. Signed-out use stays local, and cloud sync remains opt-in at sign-in.
+Owner: maintainer
+Review / expiry date: 2027-01-13
+Linked issue: #159

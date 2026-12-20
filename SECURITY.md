@@ -78,7 +78,7 @@ Out of scope:
 | Category | Status | Controls |
 | --- | --- | --- |
 | A01 Broken Access Control | Mitigated / limited | Single-user app with no authorization surface. All data access goes through the origin-scoped IndexedDB database; there are no cross-origin reads, no server endpoints, and no user roles to bypass. React escapes rendered values by default, and the code contains no `dangerouslySetInnerHTML`. |
-| A02 Security Misconfiguration | Mitigated | Production builds inject a same-origin Content Security Policy by default (`default-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `upgrade-insecure-requests`). Explicit browser and `mobile-cloud` builds add only the configured Plantjes API origin to `connect-src`; ordinary mobile builds remain same-origin. Source maps are disabled. `index.html` sets `referrer=no-referrer` and loads only same-origin assets. No debug tooling or default credentials ship in the bundle. |
+| A02 Security Misconfiguration | Mitigated | Production builds inject a same-origin Content Security Policy by default (`default-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `upgrade-insecure-requests`). Explicit browser builds and the Android `mobile-cloud` build add only the configured Plantjes API origin to `connect-src`; builds without an API base remain same-origin. Source maps are disabled. `index.html` sets `referrer=no-referrer` and loads only same-origin assets. No debug tooling or default credentials ship in the bundle. |
 | A03 Software Supply Chain Failures | Mitigated | Small direct dependency set (`react`, `react-dom`, `dexie`, `lucide-react`). `package-lock.json` is committed and CI installs with `npm ci` and verifies the installed tree matches it. CI runs `npm audit --audit-level=high`, pinned CycloneDX SBOM and licence-policy generation, the Vitest suite, and a production build on every push and pull request. The CI workflow uses least-privilege `contents: read` permissions. |
 | A04 Cryptographic Failures | Mitigated / documented | Cloud tokens in transit use HTTPS, and the backend (Cognito, DynamoDB, S3) encrypts at rest with AWS-managed keys. On Android the persisted cloud session is encrypted with AES-256-GCM keys held in the Android Keystore and excluded from backup and device transfer. The local journal in IndexedDB is not encrypted at rest, so do not put sensitive data in plant fields; `.plantjes` backups are unencrypted JSON. |
 | A05 Injection | Mitigated | React text rendering for all user content; no HTML injection sinks, `eval`, or dynamic script construction. Form input is parsed and validated in `src/lib/plantForm.ts` before persistence. Photo uploads are restricted to an explicit raster MIME allowlist (SVG excluded). The CSP blocks inline and remote script. |
@@ -139,8 +139,8 @@ Notes:
 - Commit `package-lock.json` and install with `npm ci`.
 - Review advisories with `npm audit` before merging dependency changes.
 - Avoid runtime CDNs, remote fonts, and hosted scripts. The production CSP is
-  same-origin by default; an explicitly configured browser or `mobile-cloud`
-  build may add only its Plantjes API origin to `connect-src`.
+  same-origin by default; an explicitly configured browser build or the Android
+  `mobile-cloud` build may add only its Plantjes API origin to `connect-src`.
 - CI generates commit-named CycloneDX SBOMs, a production licence inventory and
   generated third-party notices; see `SECURITY_TESTING.md` for the policy and
   artifact names.

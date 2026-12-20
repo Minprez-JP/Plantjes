@@ -53,7 +53,7 @@
 - CI runs on `ubuntu-latest` with Node 26; all test tooling must work there.
 - The existing CSP is injected via a Vite build plugin; `frame-ancestors` remains a host-header responsibility.
 - Browser DAST is performed against a locally served production build (`vite preview`), not the deployed AWS API; API security tests are maintained in the companion backend repository.
-- Security tooling must not introduce runtime third-party assets. The configured API origin is permitted only for explicitly configured browser or `mobile-cloud` builds; the default Android build retains same-origin `connect-src`.
+- Security tooling must not introduce runtime third-party assets. The configured API origin is permitted only for explicitly configured browser builds and the Android `mobile-cloud` build, which is the only Android build.
 
 ## 7. Definition of done
 
