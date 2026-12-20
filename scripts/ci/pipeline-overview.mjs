@@ -46,12 +46,22 @@ export function summarizeVitest(report, repositoryRoot = root) {
     if (file.status === 'failed' && !failures.length && file.message) {
       failures.push({ name: '(suite)', message: String(file.message).slice(0, 800) })
     }
+    const passed = count('passed')
+    const failed = count('failed')
+    const skipped = count('skipped', 'pending', 'todo')
+    // A file whose tests are all skipped is not a pass. Skips are often set by
+    // job configuration (for example SKIP_BROWSER_EGRESS), so the row says so.
+    const status = file.status === 'failed' || failed > 0
+      ? 'failed'
+      : passed === 0 && skipped > 0
+        ? 'skipped'
+        : 'passed'
     return {
       file: relative(repositoryRoot, file.name ?? '(unknown file)').split(sep).join('/'),
-      status: file.status ?? 'unknown',
-      passed: count('passed'),
-      failed: count('failed'),
-      skipped: count('skipped', 'pending', 'todo'),
+      status,
+      passed,
+      failed,
+      skipped,
       failures,
     }
   })
@@ -159,6 +169,11 @@ function renderBadge(text, className) {
   return `<span class="badge ${className}">${escapeHtml(text)}</span>`
 }
 
+function statusBadge(status) {
+  const labels = { passed: 'Passed', failed: 'Failed', skipped: 'Skipped' }
+  return renderBadge(labels[status] ?? 'Unknown', status === 'passed' ? 'passed' : status === 'failed' ? 'failed' : 'neutral')
+}
+
 function resultBadge(result) {
   const label = resultLabels[result] ?? 'Unknown'
   const className = result === 'success' ? 'passed' : result === 'failure' ? 'failed' : 'neutral'
@@ -205,7 +220,7 @@ function renderTests(testRuns) {
         <tr>
           <td>${escapeHtml(file.artifact)}</td>
           <td>${escapeHtml(file.file)}</td>
-          <td>${resultBadge(file.status === 'passed' ? 'success' : file.status === 'failed' ? 'failure' : 'unknown')}</td>
+          <td>${statusBadge(file.status)}</td>
           <td>${file.passed}</td>
           <td>${file.failed}</td>
           <td>${file.skipped}</td>

@@ -279,9 +279,11 @@ async function connectToPage(debugPort) {
 async function stopBrowser() {
   if (!browser || browser.exitCode !== null) return
   const stopped = new Promise((resolve) => browser.once('exit', resolve))
+  const shutdownNotes = []
   const signalTree = (signal) => {
     if (process.platform === 'win32') {
-      spawnSync('taskkill', ['/PID', String(browser.pid), '/T', '/F'], { stdio: 'ignore' })
+      const kill = spawnSync('taskkill', ['/PID', String(browser.pid), '/T', '/F'], { encoding: 'utf8' })
+      shutdownNotes.push(`taskkill ${signal} status ${kill.status}: ${`${kill.stdout}${kill.stderr}`.trim().slice(0, 300)}`)
       return
     }
     try {
@@ -291,19 +293,26 @@ async function stopBrowser() {
     }
   }
 
-  signalTree('SIGTERM')
-  let exited = await Promise.race([
+  // Tree termination can take several seconds on a loaded runner; the 2s/3s
+  // windows that were here failed the whole file while Chrome was still exiting.
+  const waitForExit = (ms) => Promise.race([
     stopped.then(() => true),
-    new Promise((resolve) => setTimeout(() => resolve(false), 2000)),
+    new Promise((resolve) => setTimeout(() => resolve(false), ms)),
   ])
+  signalTree('SIGTERM')
+  let exited = await waitForExit(5000)
   if (!exited) {
     signalTree('SIGKILL')
-    exited = await Promise.race([
-      stopped.then(() => true),
-      new Promise((resolve) => setTimeout(() => resolve(false), 3000)),
-    ])
+    exited = await waitForExit(15000)
   }
-  if (!exited) throw new Error('Chrome did not exit after the browser egress test.')
+  if (!exited) {
+    const alive = spawnSync('tasklist', ['/FI', `PID eq ${browser.pid}`], { encoding: 'utf8' }).stdout ?? ''
+    throw new Error(
+      `Chrome did not exit after the browser egress test (pid ${browser.pid}, exitCode ${browser.exitCode}, ` +
+      `signal ${browser.signalCode}, still listed: ${alive.includes(String(browser.pid))}). ` +
+      shutdownNotes.join('; '),
+    )
+  }
 }
 
 async function waitForDownload() {
@@ -420,8 +429,9 @@ afterAll(async () => {
   if (previewServer) {
     await new Promise((resolveClose) => previewServer.httpServer.close(resolveClose))
   }
-  if (tempRoot) rmSync(tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
-}, 30_000)
+  // Windows can hold Chrome profile files for a few seconds after exit.
+  if (tempRoot) rmSync(tempRoot, { recursive: true, force: true, maxRetries: 50, retryDelay: 200 })
+}, 45_000)
 
 describe('browser no-egress regression', () => {
   it('records only local requests through import, photo and export flows', async () => {
