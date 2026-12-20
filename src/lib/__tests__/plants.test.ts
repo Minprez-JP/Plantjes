@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { formatOverviewDate, nextFertilizedAt } from '../dates'
+import { formatOverviewDate, nextFertilizedAt, nextWateredAt } from '../dates'
 import {
   countTrackedFeeding,
   filterPlantRows,
   formatNextFeeding,
+  formatNextWatering,
   listPlantLocations,
+  selectDueRows,
   selectFertilizerDueRows,
   selectRoomRows,
   toPlantRows,
@@ -68,6 +70,91 @@ describe('formatNextFeeding', () => {
   it('reports no schedule when nothing is tracked', () => {
     const rows = toPlantRows([untracked], NOW)
     expect(formatNextFeeding(rows, NOW)).toBe('Not scheduled')
+  })
+})
+
+describe('formatNextWatering', () => {
+  it('reports due now when any plant is due', () => {
+    const plant = makePlant({
+      id: 1,
+      waterEveryDays: 3,
+      lastWateredAt: '2026-01-01T12:00:00.000Z',
+    })
+
+    expect(formatNextWatering(toPlantRows([plant], NOW), NOW)).toBe('Due now')
+  })
+
+  it('reports the earliest upcoming watering date', () => {
+    const plant = makePlant({
+      id: 1,
+      waterEveryDays: 7,
+      lastWateredAt: '2026-01-08T12:00:00.000Z',
+    })
+
+    expect(formatNextWatering(toPlantRows([plant], NOW), NOW)).toBe(
+      formatOverviewDate(nextWateredAt(plant, NOW)),
+    )
+  })
+
+  it('reports no plants when the journal is empty', () => {
+    expect(formatNextWatering(toPlantRows([], NOW), NOW)).toBe('No plants yet')
+  })
+
+  it('uses the active watering window for the next date', () => {
+    const now = new Date(2026, 9, 1, 12).getTime()
+    const plant = makePlant({
+      id: 1,
+      lastWateredAt: new Date(2026, 8, 25, 12).toISOString(),
+      wateringSchedule: {
+        defaultIntervalDays: 14,
+        windows: [{ startDate: '09-01', endDate: '03-31', intervalDays: 28 }],
+      },
+    })
+
+    expect(formatNextWatering(toPlantRows([plant], now), now)).toBe(
+      formatOverviewDate(new Date(2026, 9, 23, 12)),
+    )
+  })
+})
+
+describe('scheduled care rows', () => {
+  const lastCare = new Date(2026, 0, 1, 12).toISOString()
+  const seasonal = makePlant({
+    id: 9,
+    name: 'Seasonal',
+    waterEveryDays: 7,
+    lastWateredAt: lastCare,
+    wateringSchedule: {
+      defaultIntervalDays: 7,
+      windows: [{ startDate: '09-01', endDate: '03-31', intervalDays: 28 }],
+    },
+    fertilizeEveryDays: 30,
+    lastFertilizedAt: lastCare,
+    feedingSchedule: {
+      windows: [{ startDate: '09-01', endDate: '03-31', intervalDays: 14 }],
+    },
+  })
+
+  it('uses window intervals and due lists inside the season', () => {
+    const winterNow = new Date(2026, 0, 11, 12).getTime()
+    const rows = toPlantRows([seasonal], winterNow)
+    const [row] = rows
+
+    expect(row.daysLeft).toBe(18)
+    expect(row.fertilizerDaysLeft).toBe(4)
+    expect(selectDueRows(rows)).toEqual([])
+    expect(selectFertilizerDueRows(rows)).toEqual([])
+  })
+
+  it('uses the watering default and untracked feeding outside the season', () => {
+    const summerNow = new Date(2026, 6, 1, 12).getTime()
+    const rows = toPlantRows([seasonal], summerNow)
+    const [row] = rows
+
+    expect(row.daysLeft).toBeLessThanOrEqual(0)
+    expect(row.fertilizerDaysLeft).toBeNull()
+    expect(selectDueRows(rows)).toHaveLength(1)
+    expect(selectFertilizerDueRows(rows)).toEqual([])
   })
 })
 

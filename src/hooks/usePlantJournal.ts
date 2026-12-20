@@ -10,6 +10,7 @@ import { downloadPlantjesBackup, type ParsedPlantjesSuccess } from '../lib/backu
 import {
   applyCareSchedule,
   normalizePlantSchedules,
+  resolveFeedingInterval,
   scheduleFieldsDiffer,
 } from '../lib/careSchedule'
 import { sortLocations, validateLocationName } from '../lib/locations'
@@ -18,6 +19,7 @@ import { buildPlantRecord } from '../lib/plantRecord'
 import {
   countTrackedFeeding,
   formatNextFeeding,
+  formatNextWatering,
   selectFertilizerDueRows,
   selectDueRows,
   toPlantRows,
@@ -64,8 +66,8 @@ export interface PlantJournal {
   rows: PlantRow[]
   dueRows: PlantRow[]
   dueFeedRows: PlantRow[]
-  wateredCount: number
   feedingTrackedCount: number
+  nextWateringLabel: string
   nextFeedingLabel: string
   loading: boolean
   loadError: string
@@ -188,8 +190,8 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
   const dueRows = useMemo(() => selectDueRows(rows), [rows])
   const dueFeedRows = useMemo(() => selectFertilizerDueRows(rows), [rows])
   const feedingTrackedCount = useMemo(() => countTrackedFeeding(rows), [rows])
+  const nextWateringLabel = useMemo(() => formatNextWatering(rows, derivedNow), [rows, derivedNow])
   const nextFeedingLabel = useMemo(() => formatNextFeeding(rows, derivedNow), [rows, derivedNow])
-  const wateredCount = rows.length - dueRows.length
 
   /** Re-reads the database after cloud sync writes photos or remote fields. */
   const reloadPlants = useCallback(async () => {
@@ -555,7 +557,8 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
   }, [now])
 
   const fertilizePlant = useCallback(async (plant: Plant) => {
-    if (plant.id === undefined || plant.fertilizeEveryDays === undefined) return
+    if (plant.id === undefined) return
+    if (!resolveFeedingInterval(plant, new Date(now()))) return
     const lastFertilizedAt = new Date(now()).toISOString()
 
     try {
@@ -593,8 +596,8 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
     rows,
     dueRows,
     dueFeedRows,
-    wateredCount,
     feedingTrackedCount,
+    nextWateringLabel,
     nextFeedingLabel,
     loading,
     loadError,

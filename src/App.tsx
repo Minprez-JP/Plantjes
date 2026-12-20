@@ -29,8 +29,8 @@ function App() {
     rows,
     dueRows,
     dueFeedRows,
-    wateredCount,
     feedingTrackedCount,
+    nextWateringLabel,
     nextFeedingLabel,
     loading,
     loadError,
@@ -255,7 +255,7 @@ function App() {
         <OverviewStrip
           plantCount={rows.length}
           dueCount={dueRows.length}
-          wateredCount={wateredCount}
+          nextWateringLabel={nextWateringLabel}
           nextFeedingLabel={nextFeedingLabel}
         />
 

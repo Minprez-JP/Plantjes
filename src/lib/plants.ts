@@ -5,6 +5,7 @@ import {
   daysUntilWatered,
   formatOverviewDate,
   nextFertilizedAt,
+  nextWateredAt,
 } from './dates'
 import { normalizeLocationName } from './locations'
 
@@ -125,6 +126,22 @@ export function countTrackedFeeding(rows: PlantRow[]) {
     (count, { fertilizerDaysLeft }) => (fertilizerDaysLeft === null ? count : count + 1),
     0,
   )
+}
+
+/** Overview label for the next watering: due now, or the earliest upcoming date. */
+export function formatNextWatering(rows: PlantRow[], now = Date.now()) {
+  if (rows.length === 0) return 'No plants yet'
+  if (rows.some(isWateringDue)) return 'Due now'
+
+  let earliest: Date | null = null
+  for (const { plant } of rows) {
+    const next = nextWateredAt(plant, now)
+    if (earliest === null || next.getTime() < earliest.getTime()) {
+      earliest = next
+    }
+  }
+
+  return earliest === null ? 'No plants yet' : formatOverviewDate(earliest)
 }
 
 /** Overview label for the next feeding: due, the earliest upcoming date, or none. */

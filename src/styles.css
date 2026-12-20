@@ -490,7 +490,7 @@ img {
   font-weight: var(--weight-regular);
 }
 
-.overview-item .overview-feeding-value {
+.overview-item .overview-next-value {
   display: block;
   font-size: var(--text-2xl);
   line-height: var(--leading-tight);
@@ -3198,7 +3198,7 @@ img {
     border-bottom: 0;
   }
 
-  .overview-item .overview-feeding-value {
+  .overview-item .overview-next-value {
     font-size: var(--text-xl);
   }
 }
