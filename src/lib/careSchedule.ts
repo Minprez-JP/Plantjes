@@ -102,6 +102,28 @@ function isCareSchedule(value: unknown): value is CareSchedule {
   return isRecord(value)
 }
 
+/**
+ * Validates an untrusted schedule field from a backup or cloud payload.
+ * Invalid windows are dropped and the list is capped by `readWindows`. A
+ * non-object value or a non-array window list is rejected so callers keep the
+ * other plant fields. Overlapping windows stay intact because the resolver
+ * fails closed rather than choosing an arbitrary override.
+ */
+export function readCareScheduleField(value: unknown, type: CareType): CareSchedule | undefined {
+  if (!isCareSchedule(value)) return undefined
+
+  const maxDays = type === 'watering' ? MAX_WATERING_DAYS : MAX_FEEDING_DAYS
+  const windows = readWindows(value.windows, maxDays)
+  if (windows === undefined) return undefined
+
+  if (type === 'feeding') return { windows }
+
+  const defaultIntervalDays = isWholeDayInterval(value.defaultIntervalDays, MAX_WATERING_DAYS)
+    ? value.defaultIntervalDays
+    : undefined
+  return defaultIntervalDays === undefined ? { windows } : { defaultIntervalDays, windows }
+}
+
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 /** The resolved interval plus the window that supplied it, if any. */

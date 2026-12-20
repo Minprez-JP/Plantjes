@@ -117,6 +117,13 @@ const localPlant = {
   light: 'Bright indirect',
   waterEveryDays: 7,
   lastWateredAt: '2026-11-01T00:00:00.000Z',
+  wateringSchedule: {
+    defaultIntervalDays: 7,
+    windows: [{ startDate: '05-01', endDate: '09-30', intervalDays: 3 }],
+  },
+  feedingSchedule: {
+    windows: [{ startDate: '04-01', endDate: '08-31', intervalDays: 14 }],
+  },
   winterHardy: false,
   draftSensitive: false,
   notes: '',
@@ -175,6 +182,152 @@ describe('cloud sync', () => {
     expect(pullCursor).toBe('prior-pull-cursor')
     expect(mocks.state.snapshots.get('account-1:plants:v1')?.cursor).toBe('new-pull-cursor')
     expect(mocks.state.plants[0].cloudSyncId).toEqual(expect.any(String))
+  })
+
+  it('pushes schedule fields with their own field revisions', async () => {
+    mocks.state.plants.push({ ...localPlant })
+    seedSnapshot('prior-pull-cursor')
+    const pushed: Array<{
+      fields: Record<string, unknown>
+      fieldRevisions: Record<string, number>
+    }> = []
+    mocks.apiRequest.mockImplementation(async (path: string, options: {
+      body?: { changes?: Array<{ fields: Record<string, unknown>; fieldRevisions: Record<string, number>; changeId: string }> }
+    }) => {
+      if (path === '/v1/sync/changes') {
+        pushed.push(...(options.body?.changes ?? []))
+        return {
+          accepted: (options.body?.changes ?? []).map(({ changeId }) => ({ changeId })),
+          rejected: [],
+          conflicts: [],
+        }
+      }
+      return { changes: [], nextCursor: 'new-pull-cursor', hasMore: false }
+    })
+
+    await syncCloud(session)
+
+    expect(pushed).toHaveLength(1)
+    expect(pushed[0].fields.wateringSchedule).toEqual(localPlant.wateringSchedule)
+    expect(pushed[0].fields.feedingSchedule).toEqual(localPlant.feedingSchedule)
+    expect(pushed[0].fieldRevisions.wateringSchedule).toBe(1)
+    expect(pushed[0].fieldRevisions.feedingSchedule).toBe(1)
+  })
+
+  it('normalizes old cloud records without schedule fields', async () => {
+    const legacyRemote: Record<string, unknown> = { ...localPlant }
+    delete legacyRemote.wateringSchedule
+    delete legacyRemote.feedingSchedule
+    legacyRemote.fertilizeEveryDays = 30
+    legacyRemote.lastFertilizedAt = '2026-11-01T00:00:00.000Z'
+    seedSnapshot('prior-pull-cursor')
+    mocks.apiRequest.mockResolvedValue({
+      changes: [{
+        entityType: 'plant',
+        syncId: 'old-1',
+        body: legacyRemote,
+        fieldRevisions: { name: 1 },
+        serverRevision: 1,
+        deletedAt: null,
+      }],
+      nextCursor: 'new-pull-cursor',
+      hasMore: false,
+    })
+
+    await syncCloud(session)
+
+    expect(mocks.state.plants[0].wateringSchedule).toEqual({
+      defaultIntervalDays: 7,
+      windows: [],
+    })
+    expect(mocks.state.plants[0].feedingSchedule).toEqual({
+      windows: [{ startDate: '01-01', endDate: '12-31', intervalDays: 30 }],
+    })
+  })
+
+  it('rejects an invalid remote schedule field without dropping other fields', async () => {
+    const syncedFields = Object.fromEntries(Object.entries(localPlant).filter(([key]) => key !== 'id'))
+    mocks.state.plants.push({ ...localPlant, cloudSyncId: 'plant-1' })
+    mocks.state.snapshots.set('account-1:plants:v1', {
+      key: 'account-1:plants:v1',
+      accountId: 'account-1',
+      cursor: 'prior-pull-cursor',
+      updatedAt: 1,
+      items: {
+        'plant-1': {
+          fields: syncedFields,
+          revisions: Object.fromEntries(Object.keys(syncedFields).map((field) => [field, 1])),
+          deletedAt: null,
+        },
+      },
+    })
+    mocks.apiRequest.mockResolvedValue({
+      changes: [{
+        entityType: 'plant',
+        syncId: 'plant-1',
+        body: {
+          name: 'Updated name',
+          notes: 'Updated note',
+          wateringSchedule: 'not-a-schedule',
+        },
+        fieldRevisions: { name: 2, notes: 2, wateringSchedule: 2 },
+        serverRevision: 2,
+        deletedAt: null,
+      }],
+      nextCursor: 'new-pull-cursor',
+      hasMore: false,
+    })
+
+    await syncCloud(session)
+
+    expect(mocks.state.plants[0].name).toBe('Updated name')
+    expect(mocks.state.plants[0].notes).toBe('Updated note')
+    expect(mocks.state.plants[0].wateringSchedule).toEqual(localPlant.wateringSchedule)
+    const item = (mocks.state.snapshots.get('account-1:plants:v1') as {
+      items: Record<string, { revisions: Record<string, number> }>
+    }).items['plant-1']
+    expect(item.revisions.wateringSchedule).toBe(1)
+  })
+
+  it('uses field revisions for conflicting schedule edits', async () => {
+    const remoteSchedule = {
+      defaultIntervalDays: 21,
+      windows: [{ startDate: '06-01', endDate: '08-31', intervalDays: 5 }],
+    }
+    const syncedFields = Object.fromEntries(Object.entries(localPlant).filter(([key]) => key !== 'id'))
+    mocks.state.plants.push({ ...localPlant, cloudSyncId: 'plant-1' })
+    mocks.state.snapshots.set('account-1:plants:v1', {
+      key: 'account-1:plants:v1',
+      accountId: 'account-1',
+      cursor: 'prior-pull-cursor',
+      updatedAt: 1,
+      items: {
+        'plant-1': {
+          fields: syncedFields,
+          revisions: {
+            ...Object.fromEntries(Object.keys(syncedFields).map((field) => [field, 1])),
+            wateringSchedule: 4,
+          },
+          deletedAt: null,
+        },
+      },
+    })
+    mocks.apiRequest.mockResolvedValue({
+      changes: [{
+        entityType: 'plant',
+        syncId: 'plant-1',
+        body: { wateringSchedule: remoteSchedule },
+        fieldRevisions: { wateringSchedule: 3 },
+        serverRevision: 5,
+        deletedAt: null,
+      }],
+      nextCursor: 'new-pull-cursor',
+      hasMore: false,
+    })
+
+    await syncCloud(session)
+
+    expect(mocks.state.plants[0].wateringSchedule).toEqual(localPlant.wateringSchedule)
   })
 
   it('splits large outbox work into API-safe batches', async () => {

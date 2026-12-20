@@ -165,9 +165,22 @@ describe('parsePlantjes', () => {
       location: 'Balcony',
       minTemperature: -15,
       winterHardy: false,
+      wateringSchedule: {
+        defaultIntervalDays: 9,
+        windows: [
+          { startDate: '05-01', endDate: '09-30', intervalDays: 3 },
+          { startDate: '11-01', endDate: '03-31', intervalDays: 10 },
+        ],
+      },
       fertilizeEveryDays: 30,
       lastFertilizedAt: NOW_ISO,
       fertilizerType: 'Organic feed',
+      feedingSchedule: {
+        windows: [
+          { startDate: '04-01', endDate: '08-31', intervalDays: 14 },
+          { startDate: '10-01', endDate: '02-28', intervalDays: 21 },
+        ],
+      },
       imageBlob: image,
       imageOptimized: true,
       soilComposition: 'Loam',
@@ -204,7 +217,20 @@ describe('parsePlantjes', () => {
     expect(plant.location).toBe('Balcony')
     expect(plant.environment).toBe('Outdoor')
     expect(plant.winterHardy).toBe(true)
+    expect(plant.wateringSchedule).toEqual({
+      defaultIntervalDays: 9,
+      windows: [
+        { startDate: '05-01', endDate: '09-30', intervalDays: 3 },
+        { startDate: '11-01', endDate: '03-31', intervalDays: 10 },
+      ],
+    })
     expect(plant.fertilizeEveryDays).toBe(30)
+    expect(plant.feedingSchedule).toEqual({
+      windows: [
+        { startDate: '04-01', endDate: '08-31', intervalDays: 14 },
+        { startDate: '10-01', endDate: '02-28', intervalDays: 21 },
+      ],
+    })
     expect(plant.soilComposition).toBe('Loam')
     expect(plant.pruningTime).toBe('After flowering')
     expect(plant.expectedHeightCm).toBe(90)
@@ -214,6 +240,68 @@ describe('parsePlantjes', () => {
     expect(new Uint8Array(await plant.imageBlob!.arrayBuffer())).toEqual(
       new Uint8Array([1, 2, 3, 4]),
     )
+  })
+
+  it('imports a version-1 backup with the legacy feeding conversion', () => {
+    const result = parsePlantjes(JSON.stringify({
+      format: BACKUP_FORMAT,
+      version: 1,
+      plants: [{
+        name: 'Basil',
+        environment: 'Indoor',
+        waterEveryDays: 9,
+        lastWateredAt: NOW_ISO,
+        fertilizeEveryDays: 30,
+        lastFertilizedAt: NOW_ISO,
+        fertilizerType: 'Liquid feed',
+        createdAt: NOW_ISO,
+      }],
+    }), { now: new Date(NOW) })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error(result.error)
+    expect(result.plants).toHaveLength(1)
+    expect(result.plants[0].waterEveryDays).toBe(9)
+    expect(result.plants[0].wateringSchedule).toEqual({
+      defaultIntervalDays: 9,
+      windows: [],
+    })
+    expect(result.plants[0].fertilizeEveryDays).toBe(30)
+    expect(result.plants[0].feedingSchedule).toEqual({
+      windows: [{ startDate: '01-01', endDate: '12-31', intervalDays: 30 }],
+    })
+  })
+
+  it('drops invalid schedule windows without rejecting the plant', () => {
+    const result = parsePlantjes(JSON.stringify({
+      format: BACKUP_FORMAT,
+      version: BACKUP_VERSION,
+      plants: [{
+        name: 'Basil',
+        environment: 'Indoor',
+        waterEveryDays: 7,
+        lastWateredAt: NOW_ISO,
+        createdAt: NOW_ISO,
+        wateringSchedule: {
+          defaultIntervalDays: 0,
+          windows: [
+            { startDate: '05-01', endDate: '09-30', intervalDays: 3 },
+            { startDate: '02-30', endDate: '03-01', intervalDays: 2 },
+          ],
+        },
+        feedingSchedule: { windows: [{ startDate: '13-01', endDate: '02-01', intervalDays: 7 }] },
+      }],
+    }))
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error(result.error)
+    expect(result.plants[0].name).toBe('Basil')
+    expect(result.plants[0].waterEveryDays).toBe(7)
+    expect(result.plants[0].wateringSchedule).toEqual({
+      defaultIntervalDays: 7,
+      windows: [{ startDate: '05-01', endDate: '09-30', intervalDays: 3 }],
+    })
+    expect(result.plants[0].feedingSchedule).toEqual({ windows: [] })
   })
 
   it('accepts an empty but valid backup', () => {
