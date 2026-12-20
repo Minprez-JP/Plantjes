@@ -13,6 +13,7 @@
     "mobile:cloud-build": "npm run build -- --mode mobile-cloud && npm run mobile:sync",
     "mobile:open": "cap open android",
     "lint:security": "eslint src --max-warnings=0",
+    "lint:md": "markdownlint-cli2 \"**/*.md\" \"!node_modules\" \"!artifacts\"",
     "security:reports": "node scripts/security-reports.mjs",
     "sbom:generate": "node scripts/security/generate-sbom.mjs",
     "licences:generate": "node scripts/security/generate-licences.mjs",
@@ -32,6 +33,7 @@
     "react-dom": "^19.3.1"
   },
   "overrides": {
+    "katex": "0.18.2",
     "tar": "8.1.2"
   },
   "devDependencies": {
@@ -49,6 +51,7 @@
     "ajv": "8.20.0",
     "eslint": "10.17.0",
     "jsdom": "^31.2.0",
+    "markdownlint-cli2": "0.25.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"

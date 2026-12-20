@@ -1,21 +1,20 @@
+# Coding agent ruleset
 <!-- BEGIN AWS Agent Toolkit rules -->
-# AWS Guidance for the new AWS experience
+## AWS Guidance for the new AWS experience
 
 This user has signed up for the new AWS experience. This experience lets you sign into AWS using a social provider and requires the following additional context.
 
 Where this guidance conflicts with the project's own instructions, the project's instructions take precedence.
 
-## Context
-
-### Terminology:
+### Terminology
 
 - Say "project" instead of "account" — a project contains an AWS account and settings for sharing with other collaborators
 - Say "team member" instead of "IAM user" — users are invited by email, not created or federated in IAM
 - Say "AWS Settings" when referring to management tasks at [settings.aws.com](https://settings.aws.com/) (project management, billing, team members, spend limits). Users view their actual AWS resources in the AWS Management Console.
 - Say "selected Region" when referring to the user's Region — not "home Region"
-- The user has a managed IAM experience. This includes a managed service control policies (SCP) and resource control policies (RCP) that govern the use of AWS. They will still need to use IAM to create policies to let services work with each other. If there are questions about the SCPs or RCPs, go to the documentation at https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html
+- The user has a managed IAM experience. This includes a managed service control policies (SCP) and resource control policies (RCP) that govern the use of AWS. They will still need to use IAM to create policies to let services work with each other. If there are questions about the SCPs or RCPs, go to the documentation at <https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html>
 
-### Constraints:
+### Constraints
 
 - All projects share a single AWS Region determined by the user's contact address. Resources cannot be created in other Regions
 - When developing:
@@ -76,7 +75,7 @@ Constraints for each level:
 <!-- END AWS Agent Toolkit rules -->
 
 <!-- BEGIN Plantjes project guidance -->
-# Plantjes project guidance
+## Plantjes project guidance
 
 This section applies to application, mobile and tooling work in this
 repository. It supplements the AWS rules above; for non-AWS work it takes
@@ -85,7 +84,7 @@ precedence. The authoritative references are `DEVELOPER.md`,
 document disagrees with this section, follow the document and update this
 section.
 
-## Working agreement
+### Working agreement
 
 - Help level: HIGH. Explain the step and why, suggest a better approach when
   one exists, flag best practices, then implement the user's choice.
@@ -98,7 +97,7 @@ section.
 - Ask first when a request is ambiguous or would weaken the local-first,
   no-egress model.
 
-## Source of truth and workflow
+### Source of truth and workflow
 
 - `main` is the single protected branch for the shared React/Vite application
   and the committed Capacitor `android/` folder. There is no second long-lived
@@ -123,7 +122,7 @@ section.
   must state its mobile impact. Use the checklist in
   `docs/mobile-apk/process.md`.
 
-## TypeScript and React
+### TypeScript and React
 
 - Keep strict mode on (`strict`, `noUnusedLocals`, `noUnusedParameters`,
   `noFallthroughCasesInSwitch`). Avoid `any`, unchecked casts and new
@@ -151,7 +150,7 @@ section.
   dynamic code, dynamic imports or unsafe navigation. Add a fixture and a test
   when introducing a new rule.
 
-## CSS
+### CSS
 
 - `src/styles.css` is one token-driven system in this order: fonts, design
   tokens, base/reset, shared type patterns, shell/header, buttons, page frame,
@@ -171,7 +170,7 @@ section.
   state classes, and prefixed kebab-case tokens (`--text-lg`, `--green-soft`).
   Avoid utility-class soup and inline styles.
 
-## Mobile (Capacitor Android)
+### Mobile (Capacitor Android)
 
 - Android is a packaging target for the same bundle, not a separate product:
   no remote `server.url` and no native rewrite of React or Dexie. Desktop and
@@ -195,7 +194,7 @@ section.
   `mobile-cloud` build adds only the configured API origin to CSP. Record any
   accepted risk in the risk log with an owner and review date.
 
-## Security-first defaults
+### Security-first defaults
 
 - No third-party runtime requests. Fonts, images and icons are self-hosted;
   never add Google Fonts, Unsplash URLs, CDNs, analytics or remote config.
@@ -215,7 +214,7 @@ section.
   the repository. Keep CI actions pinned to full SHAs and workflow
   permissions at `contents: read` unless a job needs more.
 
-## Clear writing and uniformity
+### Clear writing and uniformity
 
 - Write short, active sentences. State the behavior first, then the reason
   when it is not obvious. Avoid filler and one-off terminology; use the

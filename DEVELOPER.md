@@ -375,6 +375,23 @@ what get audited, tested, and built. `.github/workflows/ci.yml` runs
 pull request with `contents: read` permissions. Keep runtime dependencies
 minimal and do not add remote scripts, fonts, or CDNs.
 
+### Pipeline overview and markdown lint
+
+Each CI run ends with a `Pipeline overview` job. It downloads the reports from the
+other jobs and builds one self-contained `index.html`
+(`scripts/ci/pipeline-overview.mjs`). The page shows job results, test results per
+file, dependency audit and security lint counts, ZAP alert counts, and the markdown
+lint output. A short summary is added to the run's job summary.
+
+To get the page, open the workflow run and download the
+`pipeline-overview-<branch>-<sha>` artifact. It is kept for 90 days. Reports are
+not committed to the repository.
+
+`npm run lint:md` runs `markdownlint-cli2` with `.markdownlint.jsonc`. The CI job
+`Markdown lint` reports warnings but never blocks the pipeline. This is project
+policy: markdown warnings should not stop a merge. Fix warnings when you touch a
+file, and do not add `lint:md` to `security:check`.
+
 ## Versioning
 
 `package.json` `version` is the single source of truth for the app version. The splash screen reads it through `vite.config.ts` (`__APP_VERSION__`), and `android/app/build.gradle` reads it for `versionName`. Android `versionCode` is derived as `major * 10000 + minor * 100 + build`, so it grows with every release as long as minor and build stay below 100. Change the version only in `package.json` and update `package-lock.json` with `npm version <x.y.z> --no-git-tag-version`, then commit both files with the release PR.
@@ -395,5 +412,7 @@ For a clean checkout, use Node.js 26 and install from the committed lockfile wit
   `src/lib/__tests__`.
 - `npm run preview` serves the production bundle locally. Use it to verify the
   built CSP.
+- `npm run lint:md` lints the Markdown files. Warnings are reported but do not
+  fail the build. See [Pipeline overview and markdown lint](#pipeline-overview-and-markdown-lint).
 - CI runs `npm ci`, `npm audit --audit-level=high`, `npm test`, and
   `npm run build` on push and pull request. See `.github/workflows/ci.yml`.

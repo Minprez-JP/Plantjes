@@ -291,12 +291,12 @@ This is the process tracked by [#25](https://github.com/Minprez-JP/Plantjes/issu
 
 ### SLA and decisions
 
-5. **SLA:** High/Critical triaged within 7 days, Medium within 30 days, Low backlogged (from [#12](https://github.com/Minprez-JP/Plantjes/issues/12)).
-6. **Every alert gets a linked `devSecops` project item** with the `security` label, an owner and the correct phase milestone. Move Status to `In Progress` while fixing and `Done` on closure.
-7. **Decisions:** fix, risk-accept, or dismiss as false positive. A fix requires a regression test. A dismissal requires a written rationale, the rule/alert ID, an owner and an expiry/review date.
-8. **Suppression log:** all suppressions and accepted risks are recorded below. The GitHub alert dismissal (reason, comment, owner and review date) is the source of truth for code-scanning alerts; a dated comment at the sink points readers to this log. ESLint rule suppressions use the `plantjes-suppress` comment format above and fail CI on expiry. Do not rely on `codeql[<rule-id>]` JSX comments alone.
-9. **ZAP risk acceptances** live in `security-policies/zap-risk-acceptance.json`. Each entry must include `pluginId`, `site`, `owner`, `reason`, `issue` and an `expires` date in `YYYY-MM-DD`; an optional `alert` narrows it to one alert name. Expired or incomplete entries fail the ZAP gate, and the JSON register starts empty. Add a row to the table below whenever an entry is created or renewed.
-10. **No unmitigated High/Critical finding remains open** when closing the related issue.
+1. **SLA:** High/Critical triaged within 7 days, Medium within 30 days, Low backlogged (from [#12](https://github.com/Minprez-JP/Plantjes/issues/12)).
+2. **Every alert gets a linked `devSecops` project item** with the `security` label, an owner and the correct phase milestone. Move Status to `In Progress` while fixing and `Done` on closure.
+3. **Decisions:** fix, risk-accept, or dismiss as false positive. A fix requires a regression test. A dismissal requires a written rationale, the rule/alert ID, an owner and an expiry/review date.
+4. **Suppression log:** all suppressions and accepted risks are recorded below. The GitHub alert dismissal (reason, comment, owner and review date) is the source of truth for code-scanning alerts; a dated comment at the sink points readers to this log. ESLint rule suppressions use the `plantjes-suppress` comment format above and fail CI on expiry. Do not rely on `codeql[<rule-id>]` JSX comments alone.
+5. **ZAP risk acceptances** live in `security-policies/zap-risk-acceptance.json`. Each entry must include `pluginId`, `site`, `owner`, `reason`, `issue` and an `expires` date in `YYYY-MM-DD`; an optional `alert` narrows it to one alert name. Expired or incomplete entries fail the ZAP gate, and the JSON register starts empty. Add a row to the table below whenever an entry is created or renewed.
+6. **No unmitigated High/Critical finding remains open** when closing the related issue.
 
 ### Open security alerts view and filters
 

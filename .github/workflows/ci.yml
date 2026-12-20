@@ -54,8 +54,10 @@ jobs:
       - name: Generate security reports
         run: npm run security:reports
 
+      # The JSON report feeds the pipeline overview; the default reporter keeps
+      # the console output unchanged.
       - name: Test
-        run: npm test
+        run: npm test -- --reporter=default --reporter=json --outputFile.json=artifacts/tests/vitest-verify.json
         env:
           # The dedicated browser-egress job runs this suite against a preview
           # server, so the shared gate stays deterministic on runners without
@@ -73,6 +75,7 @@ jobs:
         run: |
           branch="${GITHUB_REF_NAME//[^A-Za-z0-9._-]/-}"
           echo "name=security-reports-${branch}-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          echo "tests-name=tests-verify-${branch}-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Upload security reports
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -81,6 +84,15 @@ jobs:
           path: artifacts/security/
           retention-days: 90
           if-no-files-found: error
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.artifact-name.outputs.tests-name }}
+          path: artifacts/tests/
+          retention-days: 90
+          if-no-files-found: warn
 
   secret-scan:
     name: gitleaks
@@ -146,13 +158,29 @@ jobs:
         if: steps.browser.outputs.available == 'true'
         env:
           CHROME_PATH: ${{ steps.browser.outputs.path }}
-        run: npm test -- scripts/security/browser-no-egress.test.mjs
+        run: npm test -- scripts/security/browser-no-egress.test.mjs --reporter=default --reporter=json --outputFile.json=artifacts/tests/vitest-browser-egress.json
 
       - name: Fail when browser is unavailable
         if: steps.browser.outputs.available != 'true'
         run: |
           echo "::error::No Chrome/Chromium/Edge binary found on the runner."
           exit 1
+
+      - name: Set test artifact name
+        if: always()
+        id: artifact-name
+        run: |
+          branch="${GITHUB_REF_NAME//[^A-Za-z0-9._-]/-}"
+          echo "name=tests-browser-egress-${branch}-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.artifact-name.outputs.name }}
+          path: artifacts/tests/
+          retention-days: 90
+          if-no-files-found: warn
 
   zap-baseline:
     name: ZAP baseline
@@ -247,6 +275,100 @@ jobs:
           if [ -f preview.pid ]; then
             kill "$(cat preview.pid)" 2>/dev/null || true
           fi
+
+  # Markdown warnings are reported but never block the pipeline (project policy).
+  markdown-lint:
+    name: Markdown lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint Markdown
+        id: lint
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/markdownlint
+          npm run lint:md 2>&1 | tee artifacts/markdownlint/markdownlint.txt
+
+      - name: Set artifact name
+        if: always()
+        id: artifact-name
+        run: |
+          branch="${GITHUB_REF_NAME//[^A-Za-z0-9._-]/-}"
+          echo "name=markdownlint-${branch}-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload markdown lint results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.artifact-name.outputs.name }}
+          path: artifacts/markdownlint/
+          retention-days: 90
+          if-no-files-found: warn
+
+  # Collects every job's results into one HTML page and a job summary.
+  pipeline-overview:
+    name: Pipeline overview
+    needs: [verify, secret-scan, browser-egress, zap-baseline, markdown-lint]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Download run artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts/pipeline/reports
+
+      - name: Build pipeline overview
+        if: always()
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: node scripts/ci/pipeline-overview.mjs artifacts/pipeline/reports artifacts/pipeline/index.html
+
+      - name: Set artifact name
+        id: artifact-name
+        run: |
+          branch="${GITHUB_REF_NAME//[^A-Za-z0-9._-]/-}"
+          echo "name=pipeline-overview-${branch}-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload pipeline overview
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.artifact-name.outputs.name }}
+          path: artifacts/pipeline/index.html
+          retention-days: 90
+          if-no-files-found: error
 
   upload-security-sarif:
     name: Upload security lint SARIF

@@ -23,7 +23,7 @@ Owner for every item: maintainer unless stated otherwise. Status is reviewed wee
 
 Use this block when a gate is decided or a risk is accepted:
 
-```
+```text
 Date:
 Decision / risk ID:
 Evidence (issue, commit, device, command output):

@@ -1,0 +1,9 @@
+{
+  // The app name "Plantjes." ends headings with a period. Keep the default
+  // MD026 list minus ".", so other trailing punctuation is still flagged.
+  "MD026": {
+    "punctuation": ",;:!。，；：！"
+  },
+  // Long prose lines are accepted in this repo's docs.
+  "MD013": false
+}
