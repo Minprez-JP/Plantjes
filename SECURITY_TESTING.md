@@ -165,8 +165,11 @@ above.
 `summary.json`. `@cyclonedx/cyclonedx-npm@7.0.1` produces reproducible CycloneDX
 1.7 JSON from the dependency tree installed by `npm ci`; the script adds
 component-level integrity hashes and verifies that every component has a name,
-version, purl, declared licence, hash and dependency relationship. For each
-commit it writes:
+version, purl, declared licence, hash and dependency relationship. The SBOM
+metadata names the author (Minprez-JP), the build lifecycle and the generation
+context. The application itself (`metadata.component`) carries the source commit
+hash (SHA-1). The timestamp is the commit date in UTC, so the same commit always
+gives the same SBOM timestamp. For each commit it writes:
 
 - `sbom-desktop-<commit>.json` — full build SBOM.
 - `sbom-desktop-production-<commit>.json` — production-only distributed bundle view.
