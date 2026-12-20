@@ -67,8 +67,8 @@ function makeJournal(overrides: Partial<PlantJournal> = {}): PlantJournal {
     rows: [waterRow, feedRow],
     dueRows: [waterRow],
     dueFeedRows: [feedRow],
-    wateredCount: 0,
     feedingTrackedCount: 1,
+    nextWateringLabel: 'Due now',
     nextFeedingLabel: 'Overdue',
     loading: false,
     loadError: '',
@@ -79,6 +79,9 @@ function makeJournal(overrides: Partial<PlantJournal> = {}): PlantJournal {
     saveError: '',
     carePlant: null,
     careError: '',
+    schedulePlant: null,
+    scheduleType: null,
+    scheduleError: '',
     notePlant: null,
     noteError: '',
     exportOpen: false,
@@ -96,6 +99,9 @@ function makeJournal(overrides: Partial<PlantJournal> = {}): PlantJournal {
     openCareDetails: vi.fn(),
     closeCareDetails: vi.fn(),
     saveCare: vi.fn().mockResolvedValue(undefined),
+    openSchedule: vi.fn(),
+    closeSchedule: vi.fn(),
+    saveSchedule: vi.fn().mockResolvedValue(undefined),
     openNote: vi.fn(),
     closeNote: vi.fn(),
     saveNote: vi.fn().mockResolvedValue(undefined),
@@ -230,6 +236,28 @@ describe('App platform shell', () => {
     expect(screen.getByRole('button', { name: /monstera/i }).getAttribute('aria-expanded')).toBe('false')
     expect(screen.getByRole('button', { name: /add plant/i })).toBeTruthy()
     vi.restoreAllMocks()
+  })
+
+  it('opens the schedule editor from a plant card on the desktop collection', () => {
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: /add watering schedule for monstera/i }))
+
+    expect(journal.openSchedule).toHaveBeenCalledWith(waterRow.plant, 'watering')
+  })
+
+  it('renders the schedule dialog and saves through the journal hook', async () => {
+    journal.schedulePlant = waterRow.plant
+    journal.scheduleType = 'watering'
+    render(<App />)
+
+    expect(screen.getByRole('heading', { name: /watering schedule/i })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /save watering schedule/i }))
+
+    await waitFor(() => expect(journal.saveSchedule).toHaveBeenCalledWith({
+      defaultIntervalDays: 7,
+      windows: [],
+    }))
   })
 
   it('keeps the compact collection toolbar free of bulk watering controls', () => {

@@ -10,6 +10,7 @@ import { MobileShell } from './components/MobileShell'
 import { NoteDialog } from './components/NoteDialog'
 import { OverviewStrip } from './components/OverviewStrip'
 import { PlantDialog } from './components/PlantDialog'
+import { ScheduleDialog } from './components/ScheduleDialog'
 import { SiteFooter } from './components/SiteFooter'
 import { SplashScreen } from './components/SplashScreen'
 import { StartWindow } from './components/StartWindow'
@@ -28,8 +29,8 @@ function App() {
     rows,
     dueRows,
     dueFeedRows,
-    wateredCount,
     feedingTrackedCount,
+    nextWateringLabel,
     nextFeedingLabel,
     loading,
     loadError,
@@ -40,6 +41,9 @@ function App() {
     saveError,
     carePlant,
     careError,
+    schedulePlant,
+    scheduleType,
+    scheduleError,
     notePlant,
     noteError,
     exportOpen,
@@ -54,6 +58,9 @@ function App() {
     openCareDetails,
     closeCareDetails,
     saveCare,
+    openSchedule,
+    closeSchedule,
+    saveSchedule,
     openNote,
     closeNote,
     saveNote,
@@ -159,6 +166,17 @@ function App() {
         />
       )}
 
+      {schedulePlant && scheduleType && (
+        <ScheduleDialog
+          key={`${schedulePlant.id ?? 'unsaved'}-${scheduleType}`}
+          plant={schedulePlant}
+          type={scheduleType}
+          error={scheduleError}
+          onClose={closeSchedule}
+          onSave={saveSchedule}
+        />
+      )}
+
       {notePlant && (
         <NoteDialog
           key={notePlant.id}
@@ -202,6 +220,7 @@ function App() {
       onAddPlant={openNewPlant}
       onEditPlant={openEditPlant}
       onOpenCare={openCareDetails}
+      onEditSchedule={openSchedule}
       onOpenNote={openNote}
       onWater={waterPlant}
       onWaterMany={waterPlants}
@@ -236,7 +255,7 @@ function App() {
         <OverviewStrip
           plantCount={rows.length}
           dueCount={dueRows.length}
-          wateredCount={wateredCount}
+          nextWateringLabel={nextWateringLabel}
           nextFeedingLabel={nextFeedingLabel}
         />
 
@@ -248,6 +267,7 @@ function App() {
             onAdd={openNewPlant}
             onEdit={openEditPlant}
             onEditCare={openCareDetails}
+            onEditSchedule={openSchedule}
             onOpenNote={openNote}
             onWater={waterPlant}
             onWaterMany={waterPlants}

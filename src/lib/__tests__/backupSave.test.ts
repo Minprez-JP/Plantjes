@@ -11,7 +11,7 @@ vi.mock('@capacitor/core', () => ({
 }))
 vi.mock('../platform', () => ({ isNativeMobilePlatform: mocks.isNative }))
 
-import { downloadPlantjesBackup } from '../backup'
+import { BACKUP_FORMAT, BACKUP_VERSION, downloadPlantjesBackup } from '../backup'
 import type { Plant, PlantLocation } from '../../db'
 
 const plants: Plant[] = []
@@ -38,7 +38,7 @@ describe('downloadPlantjesBackup', () => {
     expect(mocks.save).toHaveBeenCalledTimes(1)
     const request = mocks.save.mock.calls[0]?.[0] as { fileName: string; content: string }
     expect(request.fileName).toBe('journal.plantjes')
-    expect(JSON.parse(request.content)).toMatchObject({ format: 'plantjes', version: 1 })
+    expect(JSON.parse(request.content)).toMatchObject({ format: BACKUP_FORMAT, version: BACKUP_VERSION })
   })
 
   it('returns cancelled without reporting success when the Save-as picker is dismissed', async () => {

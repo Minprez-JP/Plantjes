@@ -16,7 +16,8 @@ type CloudSyncState = Omit<CloudSyncStatus, 'syncNow'>
 
 const SIGNATURE_FIELDS = [
   'name', 'species', 'environment', 'location', 'light', 'waterEveryDays', 'lastWateredAt',
-  'fertilizerType', 'fertilizeEveryDays', 'lastFertilizedAt', 'minTemperature', 'maxTemperature',
+  'wateringSchedule', 'fertilizerType', 'fertilizeEveryDays', 'lastFertilizedAt',
+  'feedingSchedule', 'minTemperature', 'maxTemperature',
   'winterHardy', 'draftSensitive', 'minHumidity', 'maxHumidity', 'notes', 'createdAt',
   'edibility', 'toxicity', 'origin', 'soilDrainage', 'soilComposition', 'soilPh',
   'pruningTime', 'expectedHeightCm', 'heightAfterPruningCm', 'pruningNotes',

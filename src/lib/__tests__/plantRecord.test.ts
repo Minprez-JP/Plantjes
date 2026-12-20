@@ -202,6 +202,88 @@ describe('buildPlantRecord', () => {
     expect(record.imageOptimized).toBe(false)
   })
 
+  it('creates schedules from the current form intervals', () => {
+    const record = buildPlantRecord({
+      values: {
+        ...FORM,
+        waterEveryDays: 21,
+        fertilizeEveryDays: 30,
+        fertilizerType: 'Liquid feed',
+      },
+      now: NOW_ISO,
+    })
+
+    expect(record.wateringSchedule).toEqual({ defaultIntervalDays: 21, windows: [] })
+    expect(record.feedingSchedule?.windows).toEqual([{
+      startDate: '01-01',
+      endDate: '12-31',
+      intervalDays: 30,
+    }])
+    expect(record.lastFertilizedAt).toBe(NOW_ISO)
+  })
+
+  it('preserves watering windows while updating the default interval', () => {
+    const wateringWindows = [{ startDate: '09-01', endDate: '03-31', intervalDays: 28 }]
+    const previous = makePlant({
+      waterEveryDays: 14,
+      wateringSchedule: { defaultIntervalDays: 14, windows: wateringWindows },
+    })
+
+    const record = buildPlantRecord({
+      values: { ...FORM, waterEveryDays: 21 },
+      previous,
+      now: NOW_ISO,
+    })
+
+    expect(record.waterEveryDays).toBe(21)
+    expect(record.wateringSchedule).toEqual({
+      defaultIntervalDays: 21,
+      windows: wateringWindows,
+    })
+  })
+
+  it('preserves feeding windows while the add/edit form updates other fields', () => {
+    const feedingWindows = [{ startDate: '03-01', endDate: '08-31', intervalDays: 14 }]
+    const previous = makePlant({
+      fertilizeEveryDays: 30,
+      fertilizerType: 'Liquid feed',
+      lastFertilizedAt: '2026-01-01T12:00:00.000Z',
+      feedingSchedule: { windows: feedingWindows },
+    })
+
+    const record = buildPlantRecord({
+      values: {
+        ...FORM,
+        waterEveryDays: 7,
+        fertilizeEveryDays: 30,
+        fertilizerType: 'Liquid feed',
+      },
+      previous,
+      now: NOW_ISO,
+    })
+
+    expect(record.feedingSchedule).toEqual({ windows: feedingWindows })
+    expect(record.fertilizeEveryDays).toBe(14)
+    expect(record.lastFertilizedAt).toBe('2026-01-01T12:00:00.000Z')
+  })
+
+  it('clears the feeding schedule when the form disables feeding', () => {
+    const previous = makePlant({
+      fertilizeEveryDays: 30,
+      lastFertilizedAt: '2026-01-01T12:00:00.000Z',
+      feedingSchedule: {
+        windows: [{ startDate: '03-01', endDate: '08-31', intervalDays: 14 }],
+      },
+    })
+
+    const record = buildPlantRecord({ values: FORM, previous, now: NOW_ISO })
+
+    expect(record.feedingSchedule).toEqual({ windows: [] })
+    expect(record.fertilizeEveryDays).toBeUndefined()
+    expect(record.lastFertilizedAt).toBeUndefined()
+    expect(record.fertilizerType).toBeUndefined()
+  })
+
   it('keeps the optimized flag only while an image is stored', () => {
     const blob = new Blob(['photo'])
 

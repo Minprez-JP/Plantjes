@@ -99,7 +99,7 @@ export function CareSidebar({
                   <strong>
                     {feedingTrackedCount > 0
                       ? 'Your plants are on schedule.'
-                      : 'Add a feeding interval to track it.'}
+                      : 'Add a feeding schedule to track it.'}
                   </strong>
                 </p>
               </div>

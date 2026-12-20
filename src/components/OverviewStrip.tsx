@@ -1,13 +1,13 @@
-import { CalendarDays, Check, Droplets, Leaf } from 'lucide-react'
+import { CalendarDays, Droplets, Leaf } from 'lucide-react'
 
 interface OverviewStripProps {
   plantCount: number
   dueCount: number
-  wateredCount: number
+  nextWateringLabel: string
   nextFeedingLabel: string
 }
 
-export function OverviewStrip({ plantCount, dueCount, wateredCount, nextFeedingLabel }: OverviewStripProps) {
+export function OverviewStrip({ plantCount, dueCount, nextWateringLabel, nextFeedingLabel }: OverviewStripProps) {
   return (
     <section className="overview" aria-label="Plant care overview">
       <div className="overview-item">
@@ -19,14 +19,17 @@ export function OverviewStrip({ plantCount, dueCount, wateredCount, nextFeedingL
         <div><span className="overview-label">READY FOR A DRINK</span><strong>{dueCount}<small> plants</small></strong></div>
       </div>
       <div className="overview-item">
-        <span className="overview-icon overview-icon-blue"><Check size={18} /></span>
-        <div><span className="overview-label">ON THEIR RHYTHM</span><strong>{wateredCount}<small> plants</small></strong></div>
+        <span className="overview-icon overview-icon-blue"><Droplets size={18} /></span>
+        <div>
+          <span className="overview-label">NEXT WATERING</span>
+          <strong className="overview-next-value">{nextWateringLabel}</strong>
+        </div>
       </div>
-      <div className="overview-item overview-item-feed">
+      <div className="overview-item">
         <span className="overview-icon overview-icon-gold"><CalendarDays size={18} /></span>
         <div>
           <span className="overview-label">NEXT FEEDING</span>
-          <strong className="overview-feeding-value">{nextFeedingLabel}</strong>
+          <strong className="overview-next-value">{nextFeedingLabel}</strong>
         </div>
       </div>
     </section>

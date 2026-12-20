@@ -976,6 +976,53 @@
   font-size: var(--text-lg);
 }
 
+.mobile-shell .schedule-window {
+  padding: var(--space-3);
+  border-radius: 14px;
+}
+
+.mobile-shell .schedule-window-remove {
+  min-height: 44px;
+  border-radius: 12px;
+}
+
+.mobile-shell .schedule-window-fields {
+  grid-template-columns: 1fr;
+}
+
+.mobile-shell .month-range-trigger {
+  min-height: 52px;
+  border-radius: 14px;
+  font-size: var(--text-lg);
+}
+
+.mobile-shell .month-range-panel {
+  top: calc(100% + 4px);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2);
+  border-radius: 14px;
+}
+
+.mobile-shell .month-grid {
+  gap: 8px;
+}
+
+.mobile-shell .month-option {
+  min-height: 44px;
+  border-radius: 10px;
+  font-size: var(--text-base);
+}
+
+.mobile-shell .schedule-add-row {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.mobile-shell .schedule-add-row .button {
+  min-height: 48px;
+}
+
 .mobile-shell .note-body {
   min-height: 0;
   padding: var(--space-3) 0 var(--space-5);

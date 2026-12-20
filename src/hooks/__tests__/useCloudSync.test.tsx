@@ -64,6 +64,31 @@ describe('useCloudSync', () => {
     expect(hook.current.error).toBe('')
   })
 
+  it('syncs again when only a care schedule changes', async () => {
+    const ensureSession = vi.fn(async () => session)
+    const { rerender } = renderHook(
+      ({ rows }: { rows: PlantRow[] }) => useCloudSync(session, rows, ensureSession),
+      { initialProps: { rows: [row] } },
+    )
+
+    await waitFor(() => expect(mocks.syncCloud).toHaveBeenCalledTimes(1))
+
+    rerender({
+      rows: [{
+        ...row,
+        plant: {
+          ...row.plant,
+          wateringSchedule: {
+            defaultIntervalDays: 7,
+            windows: [{ startDate: '05-01', endDate: '09-30', intervalDays: 3 }],
+          },
+        },
+      }],
+    })
+
+    await waitFor(() => expect(mocks.syncCloud).toHaveBeenCalledTimes(2))
+  })
+
   it('syncs on demand even when the row signature has not changed', async () => {
     const ensureSession = vi.fn(async () => session)
     const { result: hook } = renderHook(() => useCloudSync(session, [row], ensureSession))

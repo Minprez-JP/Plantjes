@@ -17,13 +17,16 @@ import {
   TEXT_LIMITS,
   TOXICITY_OPTIONS,
 } from './constants'
+import { normalizeCareScheduleFields, readCareScheduleField } from './careSchedule'
 import { normalizeLocationName, sortLocations, validateLocationName } from './locations'
 import { normalizeNote } from './notes'
 import { isNativeMobilePlatform } from './platform'
 import { isWinterHardy } from './plants'
 
 export const BACKUP_FORMAT = 'plantjes'
-export const BACKUP_VERSION = 1
+/** Version 2 adds recurring care schedules; version 1 remains importable. */
+export const BACKUP_VERSION = 2
+export const MIN_BACKUP_VERSION = 1
 export const BACKUP_EXTENSION = '.plantjes'
 export const MAX_BACKUP_BYTES = 100 * 1024 * 1024
 export const MAX_BACKUP_NAME = 80
@@ -445,6 +448,17 @@ function readPlant(
     fail(`${label} has an invalid feeding interval.`)
   }
 
+  const lastWateredAt = readDate(value.lastWateredAt, `${label} last-watered date`)
+  const lastFertilizedAt = readDate(value.lastFertilizedAt, `${label} last-fed date`, now)
+  const scheduleFields = normalizeCareScheduleFields({
+    waterEveryDays,
+    lastWateredAt,
+    wateringSchedule: readCareScheduleField(value.wateringSchedule, 'watering'),
+    fertilizeEveryDays,
+    lastFertilizedAt,
+    feedingSchedule: readCareScheduleField(value.feedingSchedule, 'feeding'),
+  }, now)
+
   const minTemperature = readOptionalInteger(value.minTemperature, `${label} minimum temperature`)
   const maxTemperature = readOptionalInteger(value.maxTemperature, `${label} maximum temperature`)
   if (
@@ -484,23 +498,18 @@ function readPlant(
   }
 
   const image = readImage(value.image, `${label} photo`, value.imageOptimized)
-  const fertilizerType: FertilizerType | undefined = fertilizeEveryDays === undefined
+  const fertilizerType: FertilizerType | undefined = scheduleFields.fertilizeEveryDays === undefined
     ? undefined
     : readOptionalOption(value.fertilizerType, FERTILIZER_TYPE_OPTIONS, `${label} fertilizer type`)
 
   return {
     name,
+    ...scheduleFields,
     species: readText(value, 'species', `${label} species`, TEXT_LIMITS.species),
     environment,
     location,
     light: readOption(value.light, LIGHT_OPTIONS, LIGHT_OPTIONS[0], `${label} light preference`),
-    waterEveryDays,
-    lastWateredAt: readDate(value.lastWateredAt, `${label} last-watered date`),
     fertilizerType,
-    fertilizeEveryDays,
-    lastFertilizedAt: fertilizeEveryDays === undefined
-      ? undefined
-      : readDate(value.lastFertilizedAt, `${label} last-fed date`, now),
     minTemperature,
     maxTemperature,
     winterHardy: isWinterHardy(minTemperature),
@@ -561,12 +570,17 @@ export function parsePlantjes(text: string, options: ParsePlantjesOptions = {}):
     if (!isRecord(data) || data.format !== BACKUP_FORMAT) {
       fail('This file is not a Plantjes backup.')
     }
-    if (data.version !== BACKUP_VERSION) {
+    if (
+      typeof data.version !== 'number'
+      || !Number.isInteger(data.version)
+      || data.version > BACKUP_VERSION
+    ) {
       if (typeof data.version === 'number' && data.version > BACKUP_VERSION) {
         fail('This backup was created by a newer version of Plantjes.')
       }
       fail('This backup version is not supported.')
     }
+    if (data.version < MIN_BACKUP_VERSION) fail('This backup version is not supported.')
     if (!Array.isArray(data.plants)) fail('The backup does not include a plant list.')
     if (data.plants.length > MAX_BACKUP_PLANTS) {
       fail(`The backup has more than ${MAX_BACKUP_PLANTS} plants.`)

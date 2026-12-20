@@ -1,12 +1,19 @@
 import { plantDatabase, type CloudOutboxChange, type CloudSyncSnapshot, type Plant, type PlantLocation } from '../db'
 import { downloadPlantjesBackup } from './backup'
+import { normalizePlantSchedules, readCareScheduleField } from './careSchedule'
+import {
+  DEFAULT_WATERING_DAYS,
+  MAX_FEEDING_DAYS,
+  MAX_WATERING_DAYS,
+} from './constants'
 import { normalizeLocationName, sortLocations } from './locations'
 import { apiRequest, type CloudSession } from './cloudAuth'
 import { downloadPlantPhoto, isCloudPhotoConfigured, uploadPlantPhoto } from './cloudPhotos'
 
 const SYNC_FIELDS = [
   'name', 'species', 'environment', 'location', 'light', 'waterEveryDays', 'lastWateredAt',
-  'fertilizerType', 'fertilizeEveryDays', 'lastFertilizedAt', 'minTemperature', 'maxTemperature',
+  'wateringSchedule', 'fertilizerType', 'fertilizeEveryDays', 'lastFertilizedAt',
+  'feedingSchedule', 'minTemperature', 'maxTemperature',
   'winterHardy', 'draftSensitive', 'minHumidity', 'maxHumidity', 'notes', 'createdAt',
   'edibility', 'toxicity', 'origin', 'soilDrainage', 'soilComposition', 'soilPh',
   'pruningTime', 'expectedHeightCm', 'heightAfterPruningCm', 'pruningNotes', 'photoKeys',
@@ -165,25 +172,58 @@ function readPhotoKeys(value: unknown): string[] | undefined {
   return value.filter((key): key is string => typeof key === 'string' && key.length > 0)
 }
 
+function isAllowedInterval(value: unknown, maxDays: number): value is number {
+  return typeof value === 'number'
+    && Number.isInteger(value)
+    && value >= 1
+    && value <= maxDays
+}
+
+/** Validates a remote field without discarding the rest of the plant change. */
+function readRemoteSyncField(field: string, value: unknown): unknown {
+  if (field === 'wateringSchedule') return readCareScheduleField(value, 'watering')
+  if (field === 'feedingSchedule') return readCareScheduleField(value, 'feeding')
+  if (field === 'waterEveryDays') {
+    return isAllowedInterval(value, MAX_WATERING_DAYS) ? value : undefined
+  }
+  if (field === 'fertilizeEveryDays') {
+    if (value === undefined || value === null) return undefined
+    return isAllowedInterval(value, MAX_FEEDING_DAYS) ? value : undefined
+  }
+  return value
+}
+
 function defaultPlant(remote: Record<string, unknown>): Plant {
   const text = (key: string, fallback = '') => typeof remote[key] === 'string' ? remote[key] as string : fallback
-  return {
+  const now = new Date().toISOString()
+  const waterEveryDays = isAllowedInterval(remote.waterEveryDays, MAX_WATERING_DAYS)
+    ? remote.waterEveryDays
+    : DEFAULT_WATERING_DAYS
+  const fertilizeEveryDays = isAllowedInterval(remote.fertilizeEveryDays, MAX_FEEDING_DAYS)
+    ? remote.fertilizeEveryDays
+    : undefined
+
+  return normalizePlantSchedules({
     photoKeys: readPhotoKeys(remote.photoKeys),
     name: text('name', 'Imported plant'),
     species: text('species'),
     environment: text('environment', 'Indoor') as Plant['environment'],
     location: text('location'),
     light: text('light'),
-    waterEveryDays: typeof remote.waterEveryDays === 'number' ? remote.waterEveryDays : 7,
-    lastWateredAt: text('lastWateredAt'),
+    waterEveryDays,
+    lastWateredAt: text('lastWateredAt', now),
+    wateringSchedule: readCareScheduleField(remote.wateringSchedule, 'watering'),
+    fertilizeEveryDays,
+    lastFertilizedAt: fertilizeEveryDays === undefined ? undefined : text('lastFertilizedAt', now),
+    feedingSchedule: readCareScheduleField(remote.feedingSchedule, 'feeding'),
     winterHardy: remote.winterHardy === true,
     draftSensitive: remote.draftSensitive === true,
     notes: text('notes'),
-    createdAt: text('createdAt', new Date().toISOString()),
+    createdAt: text('createdAt', now),
     edibility: text('edibility'),
     toxicity: text('toxicity'),
     origin: text('origin'),
-  }
+  }, now)
 }
 
 async function pullRemote(session: CloudSession, snapshot: CloudSyncSnapshot): Promise<void> {
@@ -227,8 +267,10 @@ async function pullRemote(session: CloudSession, snapshot: CloudSyncSnapshot): P
         if (typeof remoteRevision !== 'number' || remoteRevision < localRevision) continue
         if (remoteRevision === localRevision && sameValue(current.fields[field], value)) continue
         if (!(SYNC_FIELDS as readonly string[]).includes(field)) continue
-        Object.assign(update, { [field]: value })
-        current.fields[field] = value
+        const safeValue = readRemoteSyncField(field, value)
+        if (safeValue === undefined) continue
+        Object.assign(update, { [field]: safeValue })
+        current.fields[field] = safeValue
         current.revisions[field] = remoteRevision
       }
       if (Object.keys(update).length && local.id !== undefined) {

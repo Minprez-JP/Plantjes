@@ -17,8 +17,9 @@ import {
 import type { Plant } from '../db'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { useLogoutConfirm } from '../hooks/useLogoutConfirm'
+import { formatResolvedCareDetail, resolveFeedingInterval, resolveWateringInterval } from '../lib/careSchedule'
 import { listPlantLocations, selectRoomRows } from '../lib/plants'
-import type { PlantRow } from '../types'
+import type { CareType, PlantRow } from '../types'
 import { CloudSignInForm } from './CloudSignInForm'
 import { CollectionSection } from './CollectionSection'
 import { FilterSelect } from './FilterSelect'
@@ -74,6 +75,7 @@ interface MobileShellProps {
   onAddPlant: () => void
   onEditPlant: (plant: Plant) => void
   onOpenCare: (plant: Plant) => void
+  onEditSchedule: (plant: Plant, type: CareType) => void
   onOpenNote: (plant: Plant) => void
   onWater: (plant: Plant) => void
   onWaterMany: (plants: readonly Plant[]) => Promise<boolean>
@@ -106,6 +108,7 @@ export function MobileShell({
   onAddPlant,
   onEditPlant,
   onOpenCare,
+  onEditSchedule,
   onOpenNote,
   onWater,
   onWaterMany,
@@ -206,6 +209,7 @@ export function MobileShell({
               onAdd={onAddPlant}
               onEdit={onEditPlant}
               onEditCare={onOpenCare}
+              onEditSchedule={onEditSchedule}
               onOpenNote={onOpenNote}
               onWater={onWater}
               onWaterMany={onWaterMany}
@@ -468,7 +472,7 @@ function MobileRoomWaterDialog({
               Leave out any plants you did not water, then confirm the rest.
             </p>
             <ul className="mobile-care-list mobile-room-list">
-              {roomRows.map(({ plant, daysLeft }) => {
+              {roomRows.map(({ plant, daysLeft, now }) => {
                 const excluded = plant.id !== undefined && excludedIds.has(plant.id)
                 return (
                   <li
@@ -480,7 +484,7 @@ function MobileRoomWaterDialog({
                       <small>{plant.location || plant.environment}</small>
                     </span>
                     <span className="mobile-care-detail">
-                      {daysLeft <= 0 ? 'Water today' : `Every ${plant.waterEveryDays} days`}
+                      {daysLeft <= 0 ? 'Water today' : formatResolvedCareDetail(resolveWateringInterval(plant, new Date(now ?? Date.now())))}
                     </span>
                     <span className="mobile-room-status" aria-hidden="true">
                       {excluded ? 'Not watering' : 'Included'}
@@ -611,12 +615,12 @@ function MobileCareScreen({
               ? 'None of your plants need water right now.'
               : feedingTrackedCount > 0
                 ? 'Every tracked plant is on schedule.'
-                : 'Add a feeding interval in care details to start tracking.'}
+                : 'Add a feeding schedule to start tracking.'}
           </p>
         </div>
       ) : (
         <ul className="mobile-care-list">
-          {rows.map(({ plant }) => (
+          {rows.map(({ plant, now }) => (
             <li key={plant.id} className="mobile-care-row">
               <span className="mobile-care-copy">
                 <strong>{plant.name}</strong>
@@ -624,8 +628,8 @@ function MobileCareScreen({
               </span>
               <span className="mobile-care-detail">
                 {isWater
-                  ? `Every ${plant.waterEveryDays} days`
-                  : `Every ${plant.fertilizeEveryDays} days`}
+                  ? formatResolvedCareDetail(resolveWateringInterval(plant, new Date(now ?? Date.now())))
+                  : formatResolvedCareDetail(resolveFeedingInterval(plant, new Date(now ?? Date.now())))}
               </span>
               <button
                 type="button"
