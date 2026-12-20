@@ -375,6 +375,10 @@ what get audited, tested, and built. `.github/workflows/ci.yml` runs
 pull request with `contents: read` permissions. Keep runtime dependencies
 minimal and do not add remote scripts, fonts, or CDNs.
 
+## Versioning
+
+`package.json` `version` is the single source of truth for the app version. The splash screen reads it through `vite.config.ts` (`__APP_VERSION__`), and `android/app/build.gradle` reads it for `versionName`. Android `versionCode` is derived as `major * 10000 + minor * 100 + build`, so it grows with every release as long as minor and build stay below 100. Change the version only in `package.json` and update `package-lock.json` with `npm version <x.y.z> --no-git-tag-version`, then commit both files with the release PR.
+
 ## Development commands
 
 For a clean checkout, use Node.js 26 and install from the committed lockfile with
