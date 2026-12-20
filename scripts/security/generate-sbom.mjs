@@ -9,6 +9,7 @@ import {
   shortCommitSha,
   writeJson,
 } from './common.mjs'
+import { applyProvenance, buildProvenance, validateProvenance } from './sbom-provenance.mjs'
 
 const generatorPackage = JSON.parse(
   readFileSync(resolve(root, 'node_modules/@cyclonedx/cyclonedx-npm/package.json'), 'utf8'),
@@ -16,6 +17,15 @@ const generatorPackage = JSON.parse(
 const lockfile = JSON.parse(readFileSync(resolve(root, 'package-lock.json'), 'utf8'))
 const sha = commitSha()
 const shortSha = shortCommitSha(sha)
+const committedAt = run('git', ['show', '-s', '--format=%cI', sha])
+if (committedAt.status !== 0) throw new Error(`git show failed: ${committedAt.stderr}`)
+const generator = `@cyclonedx/cyclonedx-npm@${generatorPackage.version}`
+const provenance = buildProvenance({
+  sha,
+  committedAt: committedAt.stdout.trim(),
+  env: process.env,
+  generator,
+})
 
 const bin = resolve(
   root,
@@ -61,11 +71,9 @@ function enrich(bom, profile, target, status) {
   enriched.metadata ??= {}
   enriched.metadata.properties = [
     ...(enriched.metadata.properties ?? []),
-    { name: 'security:generator', value: `@cyclonedx/cyclonedx-npm@${generatorPackage.version}` },
     { name: 'security:profile', value: profile },
     { name: 'security:target', value: target },
     { name: 'security:platform-status', value: status },
-    { name: 'security:commit', value: sha },
   ]
 
   const walk = (components) => {
@@ -117,6 +125,7 @@ function validate(bom, label) {
     }
   }
   walk(bom.components)
+  errors.push(...validateProvenance(bom, label))
 
   if (errors.length) throw new Error(errors.join('\n'))
 }
@@ -168,7 +177,7 @@ const index = {
 }
 
 for (const output of outputs) {
-  const bom = enrich(output.bom, output.profile, output.target, output.status)
+  const bom = applyProvenance(enrich(output.bom, output.profile, output.target, output.status), provenance)
   validate(bom, output.name)
   const content = `${JSON.stringify(bom, null, 2)}\n`
   writeJson(output.name, JSON.parse(content))
