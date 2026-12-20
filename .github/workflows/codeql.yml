@@ -2,16 +2,17 @@ name: CodeQL
 
 on:
   push:
+    branches: [main]
   pull_request:
   schedule:
-    - cron: '27 4 * * 1'
+    - cron: '24 7 * * 1'
 
 # Jobs inherit read-only repository access; the analyze job adds SARIF upload.
 permissions:
   contents: read
 
 concurrency:
-  group: codeql-${{ github.ref }}
+  group: codeql-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,6 +23,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
+    #  actions: read #uncommment for private repo
 
     strategy:
       fail-fast: false
@@ -38,7 +40,6 @@ jobs:
         uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: ${{ matrix.language }}
-          category: "/language:${{ matrix.language }}"
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
