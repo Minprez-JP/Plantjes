@@ -14,7 +14,7 @@ The pilot syncs supported plant fields and plant photos between browser/Android 
 - Configure `VITE_PLANTJES_API_BASE` to the backend URL (for example via ignored `.env.local`).
 - Configure `VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN` and `VITE_PLANTJES_PHOTOS_CDN_ORIGIN` from the deployed stack Outputs. Photo upload and download stay disabled if either is empty.
 - For a local web test, run `npm run dev` from `http://localhost:5173`.
-- For Android cloud sync, build with `npm run mobile:cloud-build`. Capacitor's Android WebView origin is `https://localhost`; it must be in API CORS. The deployed pilot CORS allowlist must also include `http://localhost:5173` and `http://localhost` for web development.
+- For Android cloud sync, build with `npm run mobile:build`. Capacitor's Android WebView origin is `https://localhost`; it must be in API CORS. The deployed pilot CORS allowlist must also include `http://localhost:5173` and `http://localhost` for web development.
 - For a hosted web test, add the exact HTTPS site origin to API CORS and redeploy before building/releasing the client.
 - Use two clean browser profiles on different sessions, both signing in to the same test account. Do not clear or overwrite any personal browser database.
 - Keep DevTools open to the Network and Console panels. Do not record `Authorization` headers, request bodies, passwords, or token values.
@@ -93,7 +93,7 @@ Never paste token-bearing curl commands or full request/response bodies into the
 
 ## H. Android cloud sync
 
-1. Build the opt-in Android client with `npm run mobile:cloud-build` using the configured API base, then install the debug APK.
+1. Build the Android client with `npm run mobile:build` using the configured API base, then install the debug APK.
 2. In Android Account, sign in with the existing test account. Confirm the login request succeeds and the Account UI shows sync status.
 3. Add a uniquely named plant with a camera photo in Android and wait for sync completion.
 4. Sign in to the same test account in browser profile B. Confirm the Android-created plant, its supported fields, and its photo appear.

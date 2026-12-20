@@ -74,39 +74,6 @@ describe('production build security controls', () => {
     ))
   })
 
-  it('allows the configured Plantjes API and photo origins in the mobile build', async () => {
-    const apiBase = process.env.VITE_PLANTJES_API_BASE
-    const uploadOrigin = process.env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN
-    const cdnOrigin = process.env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN
-    const mobileOutputDir = join(tempRoot, 'mobile')
-    process.env.VITE_PLANTJES_API_BASE = 'https://api.example.test'
-    process.env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN = 'https://uploads.example.test'
-    process.env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN = 'https://photos.example.test'
-
-    try {
-      await build({
-        configFile,
-        logLevel: 'silent',
-        mode: 'mobile',
-        build: { outDir: mobileOutputDir, emptyOutDir: true },
-      })
-      const mobileHtml = readFileSync(join(mobileOutputDir, 'index.html'), 'utf8')
-      const mobileDocument = new JSDOM(mobileHtml).window.document
-      const mobilePolicy = mobileDocument.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')
-
-      expect(mobilePolicy).toContain("connect-src 'self' https://api.example.test https://uploads.example.test https://photos.example.test")
-      expect(mobilePolicy).toContain("img-src 'self' data: blob: https://photos.example.test")
-      expect(mobilePolicy).not.toContain('*')
-    } finally {
-      if (apiBase === undefined) delete process.env.VITE_PLANTJES_API_BASE
-      else process.env.VITE_PLANTJES_API_BASE = apiBase
-      if (uploadOrigin === undefined) delete process.env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN
-      else process.env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN = uploadOrigin
-      if (cdnOrigin === undefined) delete process.env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN
-      else process.env.VITE_PLANTJES_PHOTOS_CDN_ORIGIN = cdnOrigin
-    }
-  }, 60_000)
-
   it('adds only the configured API and photo origins to the mobile-cloud CSP', async () => {
     const apiBase = process.env.VITE_PLANTJES_API_BASE
     const uploadOrigin = process.env.VITE_PLANTJES_PHOTOS_UPLOAD_ORIGIN

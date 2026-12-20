@@ -20,7 +20,7 @@
 
 ## Android app
 
-Plantjes includes a Capacitor-based Android app in [`android/`](./android/). Android builds are produced from `main`, with debug APK pre-releases published on GitHub Releases. `npm run mobile:build` packages configured Plantjes cloud endpoints when present, but network access is limited to the configured Plantjes API/photo origins; no telemetry or third-party runtime assets are used.
+Plantjes includes a Capacitor-based Android app in [`android/`](./android/). Android builds are produced from `main`, with debug APK pre-releases published on GitHub Releases. `npm run mobile:build` (mode `mobile-cloud`) requires `VITE_PLANTJES_API_BASE` and packages only the configured Plantjes API/photo origins; network access is limited to those origins; no telemetry or third-party runtime assets are used.
 
 See [MOBILE_RELEASE.md](./MOBILE_RELEASE.md) for release status, build steps, verification evidence, and the mobile task register.
 
