@@ -44,6 +44,18 @@ describe('summarizeVitest', () => {
     }])
   })
 
+  it('marks a file with only skipped tests as skipped, not passed', () => {
+    const summary = summarizeVitest({
+      testResults: [{
+        name: '/repo/scripts/security/browser-no-egress.test.mjs',
+        status: 'passed',
+        assertionResults: [{ fullName: 'browser regression', status: 'skipped', failureMessages: [] }],
+      }],
+    }, root)
+
+    expect(summary.files[0]).toMatchObject({ status: 'skipped', passed: 0, skipped: 1 })
+  })
+
   it('reports a suite-level failure without assertions', () => {
     const summary = summarizeVitest({
       testResults: [{ name: '/repo/a.test.mjs', status: 'failed', message: 'import failed', assertionResults: [] }],
