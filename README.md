@@ -11,7 +11,7 @@
 ## Features
 
 - **Plant profiles** — Keep names, photos, locations, light, temperature, humidity, soil, and care notes in one place.
-- **Watering and feeding reminders** — See what needs attention today and log care with one tap.
+- **Watering and feeding schedules** — Set each plant's watering rhythm and feeding windows, including seasonal changes, and see what needs care today.
 - **Care details that matter** — Track pruning, soil composition, winter hardiness, and edible plant info when you need it.
 - **Fast find and filter** — Search by plant, species, or location and filter by indoor/outdoor, location, or care needs.
 - **Backup and restore** — Export your full journal as a `.plantjes` file and import it on the same or another device.

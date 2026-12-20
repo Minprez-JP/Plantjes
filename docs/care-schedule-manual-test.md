@@ -1,0 +1,60 @@
+# Care schedule manual test plan
+
+This plan covers the recurring watering and feeding schedules added in #146, #144, #143, #142, and #145. Run it on the web build and on the Android build from the same commit. Record only the commit SHA, device model, Android version, result, and a screenshot path. Never record plant names, notes, photos, or backup contents.
+
+Status values: `Pass`, `Fail`, `Not run`, or `Deferred (#150)`.
+
+## Setup
+
+1. Check out the commit under test and run `npm ci`.
+2. Web: run `npm run build` and serve `dist/`, or use `npm run dev`. Use a fresh browser profile.
+3. Android: run `npm run mobile:build`, open `android/` in Android Studio, and install the debug APK on a device. Use a device with no earlier Plantjes data.
+4. Create two plants for the cases below. Use a name that is safe to delete.
+
+## Cases
+
+| # | Case | Steps | Expected | Web | Android |
+|---|------|-------|----------|-----|---------|
+| 1 | Cactus with a seasonal watering window | Edit a plant's watering schedule. Set the default to 14 days, add a window from September to March with an interval of 28 days, and save. | Card shows the 14-day default outside the window and 28 days inside it. Summary reads `Water every 28 days from 1 September to 31 March`. | Not run | Not run |
+| 2 | Plant fed only during flowering | Edit the feeding schedule. Add one window from April to June with an interval of 14 days. Save. | Feeding is tracked only inside April–June. Outside the window the card shows `Not scheduled` and hides the feed action. | Not run | Not run |
+| 3 | Multiple non-overlapping windows | Add three windows that do not overlap, including one that wraps New Year (for example November to February). Save. | Each window saves. A card in each window shows that window's interval. | Not run | Not run |
+| 4 | Overlapping windows rejected | Add two windows that share a month. Try to save. | Save is blocked. The second window's start month is focused and marked invalid. | Not run | Not run |
+| 5 | Export → import round trip | Export a backup. Clear the journal (or use a second profile). Import the backup. | All watering and feeding windows and default intervals match the original. | Not run | Not run |
+| 6 | Version 1 backup import | Import a backup file created before this change (`"version": 1`) that has a legacy feeding interval. | Import succeeds. Feeding becomes a whole-year window with the legacy interval. The import does not fail. | Not run | Not run |
+| 7 | Cloud sync between two devices | Sign in on device A and device B. Change a watering window on A and sync. Sync on B. | B shows the same windows. If both devices edit the same schedule, the later field revision wins. | Not run | Not run |
+| 8 | Due counts inside and outside a window | For a plant with a seasonal watering window, compare the Water tab count with the card label on a date inside the window and on a date outside it. | The Water tab, overview counts, and card label agree for the same date. | Not run | Not run |
+| 9 | Feeding due inside and outside a window | Check the Feed tab on a date inside and outside a feeding window. | A plant outside its feeding window is not listed as due for feeding. | Not run | Not run |
+| 10 | Bulk watering uses the resolved interval | Use **Water due** on a filtered collection that includes a plant inside a short window. | Only plants that are due under their active interval are watered. | Not run | Not run |
+| 11 | Reminder count matches the Water tab | Reminder notifications are not implemented yet. | Reminder count cannot be tested. | n/a | Deferred (#150) |
+| 12 | Calendar event date | Calendar events are not implemented yet. | Calendar event date cannot be tested. | n/a | Deferred (#150) |
+| 13 | Notification tap routing | Notification routing is not implemented yet. | Tap routing cannot be tested. | n/a | Deferred (#150) |
+| 14 | Web build unchanged where platform behavior is not expected | Compare the web app's download, import, and account flows with the previous release. | Behavior matches the previous release apart from the schedule UI and the backup version. | Not run | n/a |
+| 15 | Android lifecycle | Create a schedule, force-stop the app, and reopen it. Repeat after a device restart. | Schedules survive the restart. | n/a | Not run |
+| 16 | Layout at 360 dp | Open the schedule dialog and the month-range picker at 360 dp, with the keyboard open in both orientations. | Controls stay reachable and readable. | n/a | Not run |
+
+## Automated checks at the final commit
+
+Run these from the repository root and record the results in the PR:
+
+- `npm test`
+- `npm run build`
+- `npm run security:check`
+- `npm run lint:security`
+- `npm run verify:mobile-shell`
+- `npm run verify:no-egress`
+- `npm run mobile:build` (for the Android build)
+
+## Platform impact
+
+No new permission, CSP origin, third-party request, or telemetry is introduced by the schedule work. Backups move to version 2, and cloud sync adds two schedule fields to the existing `/v1/sync` payload. Both are documented in `DEVELOPER.md` and `PRIVACY.md`.
+
+## Evidence record
+
+| Item | Value |
+|------|-------|
+| Commit SHA | |
+| Web browser and version | |
+| Android device model | |
+| Android version | |
+| Date run | |
+| Tester | |

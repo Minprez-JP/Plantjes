@@ -68,7 +68,7 @@ gh release download v1.4.0 --repo Minprez-JP/Plantjes --pattern app-debug.apk
 adb install -r app-debug.apk
 ```
 
-Plant and care data are stored locally in IndexedDB. Before uninstalling or downgrading, use the app's **Export backup** action and keep the exported file outside the app's data directory; uninstalling removes app-local data. On Android the Save-as picker lets you choose **Downloads** or another folder, and the dialog only reports success after the file is written. On the web the button downloads the file to the browser's download location.
+Plant and care data are stored locally in IndexedDB. Backups written by this release use `.plantjes` version 2, which carries watering and feeding schedules. Builds from before this change reject version 2 files, so a rollback needs a backup exported from the older build before upgrading. Before uninstalling or downgrading, use the app's **Export backup** action and keep the exported file outside the app's data directory; uninstalling removes app-local data. On Android the Save-as picker lets you choose **Downloads** or another folder, and the dialog only reports success after the file is written. On the web the button downloads the file to the browser's download location.
 
 ```powershell
 adb uninstall nl.plantjes.app
