@@ -25,9 +25,9 @@
     "security:check": "npm audit --audit-level=high --omit=dev && npm run security:reports && npm test && npm run build && npm run verify:mobile-shell && npm run verify:no-egress"
   },
   "dependencies": {
-    "@capacitor/core": "9.1.0",
+    "@capacitor/core": "9.2.0",
     "dexie": "^4.4.7",
-    "lucide-react": "^1.88.0",
+    "lucide-react": "^1.91.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -35,22 +35,22 @@
     "tar": "8.1.2"
   },
   "devDependencies": {
-    "@babel/core": "8.1.5",
-    "@babel/eslint-parser": "8.1.5",
+    "@babel/core": "8.1.7",
+    "@babel/eslint-parser": "8.1.7",
     "@babel/preset-react": "8.1.5",
     "@babel/preset-typescript": "8.1.5",
-    "@capacitor/android": "9.1.0",
-    "@capacitor/cli": "9.1.0",
+    "@capacitor/android": "9.2.0",
+    "@capacitor/cli": "9.2.0",
     "@cyclonedx/cyclonedx-npm": "7.0.1",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "ajv": "8.20.0",
-    "eslint": "10.16.0",
-    "jsdom": "^31.0.1",
+    "eslint": "10.17.0",
+    "jsdom": "^31.2.0",
     "typescript": "~7.0.2",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   }
 }
