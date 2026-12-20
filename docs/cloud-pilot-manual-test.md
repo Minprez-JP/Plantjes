@@ -37,13 +37,14 @@ The pilot syncs supported plant fields and plant photos between browser/Android 
 1. In profile A, add a uniquely named plant, for example `Cloud Pilot <date>-A`.
 2. Include ordinary supported fields: species, location text, watering interval, notes, and one care detail.
 3. Add a plant photo. Confirm the photo preview appears and the local save succeeds.
-> Passed through this point.
+    > Passed through this point.
 4. Wait for the account sync status to report completion. If it reports an error, record only the error code/status, not the request body or token.
-> Use the account window's **Sync cloud DB** action and wait for the status line to report the last sync time.
 5. Edit the plant's note and save. Wait for sync completion again.
 6. Reload profile A and confirm the plant, photo, and edit remain present locally.
 
 **Pass:** the plant, photo, and edited supported fields upload without a rejected change or unresolved conflict.
+
+> passed, device push and cross-device sync works
 
 ## C. New-browser pull and round-trip edit
 
@@ -55,6 +56,8 @@ The pilot syncs supported plant fields and plant photos between browser/Android 
 6. Add a second plant with a different photo in profile B; verify it and its photo appear in profile A after sync.
 
 **Pass:** a fresh browser receives cloud records and photos; an edit made in either browser reaches the other; no duplicate plant is created by reload/retry.
+
+> passed
 
 ## D. Offline queue and recovery
 

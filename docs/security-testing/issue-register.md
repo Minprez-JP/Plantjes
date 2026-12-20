@@ -1,6 +1,6 @@
 # Issue Register — `devSecops` board (Minprez-JP/Plantjes)
 
-Board: https://github.com/users/Minprez-JP/projects/2  
+Board: <https://github.com/users/Minprez-JP/projects/2>  
 Epic: [#9](https://github.com/Minprez-JP/Plantjes/issues/9) — label `security`, child of #9 unless marked epic. Board Status is updated as work lands; see notes for current implementation links.
 
 | Issue | Title | Milestone / Phase | Requirements | Notes |

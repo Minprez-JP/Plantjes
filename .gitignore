@@ -11,3 +11,6 @@ artifacts/
 *.local
 .DS_Store
 Thumbs.db
+
+# Personal infrastructure notes — kept out of the public repository
+docs/architecture/

@@ -9,8 +9,8 @@
 | 2 — Dynamic & Input Testing | Phase 2 - Dynamic and Input Testing | #17, #18, #19, #20, #21 | CSP/asset integrity, fuzz, upload, no-egress and ZAP evidence |
 | 3 — Governance & Handover | Phase 3 - Governance and Handover | #22, #23, #25 | Non-bypassable CI gates, maintainer runbook and recurring alert triage |
 
-Board: https://github.com/users/Minprez-JP/projects/2 — items are attached with Status reflecting current progress; #10, #11, #23 and #24 are `Done`, #25 is `In Progress`, and the rest are `Todo`.
-Repository: https://github.com/Minprez-JP/Plantjes
+Board: <https://github.com/users/Minprez-JP/projects/2> — items are attached with Status reflecting current progress; #10, #11, #23 and #24 are `Done`, #25 is `In Progress`, and the rest are `Todo`.
+Repository: <https://github.com/Minprez-JP/Plantjes>
 
 ## 2. Sequencing and dependencies
 

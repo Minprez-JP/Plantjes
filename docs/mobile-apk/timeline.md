@@ -30,7 +30,7 @@ Planning assumption: one maintainer, part-time, starting 2026-11-18. Dates are t
 
 ## Dependency chain
 
-```
+```text
 #31 protected branch ──> #32 plan ──> #33 feasibility gate
                                         |
                                    go  |

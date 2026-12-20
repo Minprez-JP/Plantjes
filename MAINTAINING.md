@@ -81,12 +81,14 @@ before importing.
 1. Confirm the working tree is clean and `main` includes the intended release
    work.
 2. Run the same checks as CI from a clean install:
+
    ```sh
    npm ci
    npm audit --audit-level=high
    npm test
    npm run build
    ```
+
 3. Update `package.json` and the release notes in
    `.github/release-notes/<version>.md` if the version changes.
 4. Tag the release from `main` with its immutable patch tag (for example
