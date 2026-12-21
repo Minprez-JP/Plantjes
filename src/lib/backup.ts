@@ -498,9 +498,13 @@ function readPlant(
   }
 
   const image = readImage(value.image, `${label} photo`, value.imageOptimized)
-  const fertilizerType: FertilizerType | undefined = scheduleFields.fertilizeEveryDays === undefined
-    ? undefined
-    : readOptionalOption(value.fertilizerType, FERTILIZER_TYPE_OPTIONS, `${label} fertilizer type`)
+  // The type is metadata, not proof that feeding is tracked. Keep it even when
+  // the backup has no feeding schedule.
+  const fertilizerType: FertilizerType | undefined = readOptionalOption(
+    value.fertilizerType,
+    FERTILIZER_TYPE_OPTIONS,
+    `${label} fertilizer type`,
+  )
 
   return {
     name,

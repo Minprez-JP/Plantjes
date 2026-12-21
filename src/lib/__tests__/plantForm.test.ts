@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlantLocation } from '../../db'
-import { MAX_FEEDING_DAYS, TEXT_LIMITS } from '../constants'
+import { TEXT_LIMITS } from '../constants'
 import { parseCareForm, parsePlantForm } from '../plantForm'
 
 function form(overrides: Record<string, string> = {}) {
@@ -23,49 +23,43 @@ function form(overrides: Record<string, string> = {}) {
   return data
 }
 
-describe('parsePlantForm feeding fields', () => {
-  it('leaves feeding disabled when the interval is blank', () => {
+describe('parsePlantForm fertilizer type', () => {
+  it('keeps an allowlisted fertilizer type without a feeding schedule', () => {
     const result = parsePlantForm(form({ fertilizerType: 'Liquid feed' }))
 
     expect(result.ok).toBe(true)
     if (!result.ok) throw new Error(result.error)
-    expect(result.submission.values.fertilizeEveryDays).toBeUndefined()
-    expect(result.submission.values.fertilizerType).toBeUndefined()
+    expect(result.submission.values.fertilizerType).toBe('Liquid feed')
+    expect('fertilizeEveryDays' in result.submission.values).toBe(false)
   })
 
-  it('keeps an allowlisted fertilizer type when the interval is set', () => {
-    const result = parsePlantForm(form({ fertilizeEveryDays: '30', fertilizerType: 'Liquid feed' }))
+  it('accepts Not set as no fertilizer type', () => {
+    const result = parsePlantForm(form({ fertilizerType: 'Not set' }))
 
     expect(result.ok).toBe(true)
     if (!result.ok) throw new Error(result.error)
-    expect(result.submission.values.fertilizeEveryDays).toBe(30)
-    expect(result.submission.values.fertilizerType).toBe('Liquid feed')
+    expect(result.submission.values.fertilizerType).toBeUndefined()
   })
 
   it('drops a fertilizer type outside the allowlist', () => {
-    const result = parsePlantForm(form({ fertilizeEveryDays: '30', fertilizerType: 'Mystery feed' }))
+    const result = parsePlantForm(form({ fertilizerType: 'Mystery feed' }))
 
     expect(result.ok).toBe(true)
     if (!result.ok) throw new Error(result.error)
     expect(result.submission.values.fertilizerType).toBeUndefined()
   })
 
-  it('accepts both interval boundaries', () => {
-    for (const value of ['1', String(MAX_FEEDING_DAYS)]) {
-      const result = parsePlantForm(form({ fertilizeEveryDays: value }))
-      expect(result.ok).toBe(true)
-    }
-  })
+  it('ignores a feeding interval added to the form data', () => {
+    const result = parsePlantForm(form({
+      fertilizeEveryDays: '30',
+      fertilizerType: 'Organic feed',
+    }))
 
-  it.each(['0', String(MAX_FEEDING_DAYS + 1), '1.5', 'abc'])(
-    'rejects an invalid interval: %s',
-    (interval) => {
-      const result = parsePlantForm(form({ fertilizeEveryDays: interval }))
-      expect(result.ok).toBe(false)
-      if (result.ok) throw new Error('Expected validation to fail')
-      expect(result.error).toMatch(/Feeding interval/)
-    },
-  )
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error(result.error)
+    expect(result.submission.values.fertilizerType).toBe('Organic feed')
+    expect('fertilizeEveryDays' in result.submission.values).toBe(false)
+  })
 })
 
 describe('parsePlantForm location allowlist', () => {
@@ -114,7 +108,6 @@ describe('parsePlantForm error routing', () => {
     ['name', { name: '' }, 'main', 'name'],
     ['location', { location: 'Garage' }, 'main', 'location'],
     ['watering interval', { waterEveryDays: '' }, 'main', 'waterEveryDays'],
-    ['feeding interval', { fertilizeEveryDays: '0' }, 'main', 'fertilizeEveryDays'],
     ['minimum temperature', { minTemperature: '2.5' }, 'environment', 'minTemperature'],
     ['maximum temperature', { maxTemperature: '2.5' }, 'environment', 'maxTemperature'],
     ['inverted temperature', { minTemperature: '20', maxTemperature: '10' }, 'environment', 'minTemperature'],

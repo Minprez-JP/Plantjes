@@ -81,6 +81,24 @@ describe('PlantDialog tabs', () => {
     expect(pruningTime.value).toBe('Late winter')
   })
 
+  it('keeps fertilizer type available without a feed interval', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    renderDialog(onSave)
+
+    expect(screen.queryByLabelText(/feed every/i)).toBeNull()
+    const fertilizerType = screen.getByRole('combobox', { name: /fertilizer type/i }) as HTMLSelectElement
+    expect(fertilizerType.disabled).toBe(false)
+
+    fireEvent.change(screen.getByRole('textbox', { name: /plant name/i }), {
+      target: { value: 'Monstera' },
+    })
+    fireEvent.change(fertilizerType, { target: { value: 'Organic feed' } })
+    fireEvent.submit(fertilizerType.closest('form')!)
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave.mock.calls[0]?.[0].values.fertilizerType).toBe('Organic feed')
+  })
+
   it('opens the failing tab and focuses and marks the invalid field', async () => {
     renderDialog()
 
