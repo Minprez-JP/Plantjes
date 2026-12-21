@@ -82,14 +82,60 @@ describe('daysUntilFertilized', () => {
     expect(daysUntilFertilized(plant, NOW)).toBeLessThanOrEqual(0)
   })
 
-  it('returns null outside the feeding window', () => {
+  it('counts down to the next feeding window when currently outside every window', () => {
     const plant = makePlant({
       feedingSchedule: {
         windows: [{ startDate: '03-01', endDate: '08-31', intervalDays: 14 }],
       },
     })
 
-    expect(daysUntilFertilized(plant, new Date(2026, 8, 1, 12).getTime())).toBeNull()
+    expect(daysUntilFertilized(plant, new Date(2026, 8, 1, 12).getTime())).toBe(181)
+  })
+
+  it('returns null when the feeding schedule has no valid windows', () => {
+    const empty = makePlant({ feedingSchedule: { windows: [] } })
+    const overlapping = makePlant({
+      feedingSchedule: {
+        windows: [
+          { startDate: '03-01', endDate: '06-30', intervalDays: 14 },
+          { startDate: '05-01', endDate: '08-31', intervalDays: 21 },
+        ],
+      },
+    })
+
+    expect(daysUntilFertilized(empty, NOW)).toBeNull()
+    expect(daysUntilFertilized(overlapping, NOW)).toBeNull()
+  })
+
+  it('skips a candidate outside the feeding window to the next available window', () => {
+    const now = new Date(2026, 11, 21, 12).getTime()
+    const plant = makePlant({
+      lastFertilizedAt: new Date(now).toISOString(),
+      feedingSchedule: {
+        windows: [{ startDate: '10-01', endDate: '12-31', intervalDays: 30 }],
+      },
+    })
+
+    expect(daysUntilFertilized(plant, now)).toBe(284)
+    expect(nextFertilizedAt(plant, now)?.toISOString())
+      .toBe(new Date(2027, 9, 1, 12).toISOString())
+  })
+
+  it('skips a gap to the next non-overlapping feeding window', () => {
+    const lastFed = new Date(2026, 4, 25, 12)
+    const now = new Date(2026, 4, 26, 12).getTime()
+    const plant = makePlant({
+      lastFertilizedAt: lastFed.toISOString(),
+      feedingSchedule: {
+        windows: [
+          { startDate: '03-01', endDate: '05-31', intervalDays: 14 },
+          { startDate: '09-01', endDate: '11-30', intervalDays: 26 },
+        ],
+      },
+    })
+
+    expect(nextFertilizedAt(plant, now)?.toISOString())
+      .toBe(new Date(2026, 8, 1, 12).toISOString())
   })
 })
 
@@ -122,6 +168,18 @@ describe('nextFertilizedAt', () => {
 
     const next = nextFertilizedAt(plant, new Date(2026, 4, 25, 12).getTime())
     expect(next?.toISOString()).toBe(new Date(2026, 5, 3, 12).toISOString())
+  })
+
+  it('returns the next feeding window start while outside every window', () => {
+    const plant = makePlant({
+      lastFertilizedAt: new Date(2026, 11, 21, 12).toISOString(),
+      feedingSchedule: {
+        windows: [{ startDate: '10-01', endDate: '12-31', intervalDays: 30 }],
+      },
+    })
+
+    expect(nextFertilizedAt(plant, new Date(2027, 0, 15, 12).getTime())?.toISOString())
+      .toBe(new Date(2027, 9, 1, 12).toISOString())
   })
 })
 

@@ -151,6 +151,19 @@ function windowCoversDay(window: CareScheduleWindow, date: Date) {
     : day >= start || day <= end
 }
 
+function dateAtMonthDay(year: number, value: string, template: Date) {
+  const [month, day] = value.split('-').map(Number)
+  return new Date(
+    year,
+    month - 1,
+    day,
+    template.getHours(),
+    template.getMinutes(),
+    template.getSeconds(),
+    template.getMilliseconds(),
+  )
+}
+
 function leapYearDayKey(value: string) {
   const [month, day] = value.split('-').map(Number)
   return Math.floor((Date.UTC(2000, month - 1, day) - Date.UTC(2000, 0, 1)) / MS_PER_DAY)
@@ -258,6 +271,31 @@ export function resolveFeedingInterval(
   return legacyIntervalDays === undefined
     ? null
     : { intervalDays: legacyIntervalDays, window: null }
+}
+
+/**
+ * Earliest date at or after `date` that is covered by a valid feeding schedule.
+ * Returns `null` when the schedule has no windows or is malformed. This lets
+ * due-date projection skip the closed season instead of inventing a date
+ * outside every feeding window.
+ */
+export function nextFeedingWindowDate(schedule: unknown, date: Date): Date | null {
+  if (Number.isNaN(date.getTime()) || !isCareSchedule(schedule)) return null
+
+  const windows = readWindows(schedule.windows, MAX_FEEDING_DAYS) ?? []
+  if (!windows.length || hasOverlappingWindows(windows)) return null
+  if (windows.some((window) => windowCoversDay(window, date))) return date
+
+  const year = date.getFullYear()
+  let next: Date | null = null
+  for (const window of windows) {
+    for (const offset of [0, 1]) {
+      const start = dateAtMonthDay(year + offset, window.startDate, date)
+      if (start.getTime() < date.getTime()) continue
+      if (next === null || start.getTime() < next.getTime()) next = start
+    }
+  }
+  return next
 }
 
 /**
