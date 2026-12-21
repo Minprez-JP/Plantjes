@@ -241,7 +241,7 @@ describe('App platform shell', () => {
   it('opens the schedule editor from a plant card on the desktop collection', () => {
     render(<App />)
 
-    fireEvent.click(screen.getByRole('button', { name: /add watering schedule for monstera/i }))
+    fireEvent.click(screen.getByRole('button', { name: /edit care schedules for monstera/i }))
 
     expect(journal.openSchedule).toHaveBeenCalledWith(waterRow.plant, 'watering')
   })
@@ -251,7 +251,9 @@ describe('App platform shell', () => {
     journal.scheduleType = 'watering'
     render(<App />)
 
-    expect(screen.getByRole('heading', { name: /watering schedule/i })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /care schedules/i })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Watering' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Feeding' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /save watering schedule/i }))
 
     await waitFor(() => expect(journal.saveSchedule).toHaveBeenCalledWith({

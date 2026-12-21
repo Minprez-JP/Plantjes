@@ -15,8 +15,8 @@ Status values: `Pass`, `Fail`, `Not run`, or `Deferred (#150)`.
 
 | # | Case | Steps | Expected | Web | Android |
 | --- | ------ | ------- | ---------- | ----- | --------- |
-| 1 | Cactus with a seasonal watering window | Edit a plant's watering schedule. Set the default to 14 days, add a window from September to March with an interval of 28 days, and save. | Card shows the 14-day default outside the window and 28 days inside it. Summary reads `Water every 28 days from 1 September to 31 March`. | Not run | Not run |
-| 2 | Plant fed only during flowering | Edit the feeding schedule. Add one window from April to June with an interval of 14 days. Save. | Feeding is tracked only inside April–June. Outside the window the card shows `Not scheduled` and hides the feed action. | Not run | Not run |
+| 1 | Cactus with a seasonal watering window | Open the calendar button on a card, choose **Watering**, set the default to 14 days, add a window from September to March with an interval of 28 days, and save. | Card shows `Every 14 days` outside the window and `Every 28 days` inside it, without date ranges. Summary reads `Water every 28 days from 1 September to 31 March`. | Not run | Not run |
+| 2 | Plant fed only during flowering | Open the calendar button on a card, choose **Feeding**, add one window from April to June with an interval of 14 days, and save. | Feeding is tracked only inside April–June. Outside the window the card shows `Not scheduled` and hides the feed action. | Not run | Not run |
 | 3 | Multiple non-overlapping windows | Add three windows that do not overlap, including one that wraps New Year (for example November to February). Save. | Each window saves. A card in each window shows that window's interval. | Not run | Not run |
 | 4 | Overlapping windows rejected | Add two windows that share a month. Try to save. | Save is blocked. The second window's start month is focused and marked invalid. | Not run | Not run |
 | 5 | Export → import round trip | Export a backup. Clear the journal (or use a second profile). Import the backup. | All watering and feeding windows and default intervals match the original. | Not run | Not run |

@@ -524,12 +524,17 @@ export function formatCareWindow(window: CareScheduleWindow, type: CareType) {
   return `${verb} every ${window.intervalDays} ${day} ${period}`
 }
 
-/** Card-facing label for the interval resolved at the evaluated date. */
-export function formatResolvedCareDetail(resolved: ResolvedCareInterval | null) {
+/** Short card-facing label: just the interval resolved at the evaluated date. */
+export function formatResolvedInterval(resolved: ResolvedCareInterval | null) {
   if (!resolved) return 'Not scheduled'
-  const interval = `Every ${resolved.intervalDays} ${resolved.intervalDays === 1 ? 'day' : 'days'}`
+  return `Every ${resolved.intervalDays} ${resolved.intervalDays === 1 ? 'day' : 'days'}`
+}
+
+/** Longer detail used outside the card, including the active window. */
+export function formatResolvedCareDetail(resolved: ResolvedCareInterval | null) {
+  const interval = formatResolvedInterval(resolved)
+  if (!resolved || !resolved.window) return interval
   const window = resolved.window
-  if (!window) return interval
   const wholeYear = window.startDate === window.endDate
     || (window.startDate === WHOLE_YEAR_START && window.endDate === WHOLE_YEAR_END)
   if (wholeYear) return interval

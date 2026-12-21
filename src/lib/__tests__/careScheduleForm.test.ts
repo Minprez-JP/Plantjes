@@ -5,6 +5,7 @@ import {
   formatMonthDay,
   formatMonthRangeLabel,
   formatResolvedCareDetail,
+  formatResolvedInterval,
   monthRangeDates,
   parseScheduleForm,
 } from '../careSchedule'
@@ -183,6 +184,14 @@ describe('schedule formatting', () => {
       { startDate: '01-01', endDate: '12-31', intervalDays: 30 },
       'feeding',
     )).toBe('Feed every 30 days all year')
+  })
+
+  it('formats the short card interval without the active window', () => {
+    expect(formatResolvedInterval(null)).toBe('Not scheduled')
+    expect(formatResolvedInterval({
+      intervalDays: 28,
+      window: { startDate: '09-01', endDate: '03-31', intervalDays: 28 },
+    })).toBe('Every 28 days')
   })
 
   it('formats the resolved interval and legacy whole-year windows', () => {

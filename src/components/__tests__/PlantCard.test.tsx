@@ -82,11 +82,12 @@ describe('PlantCard schedules', () => {
     windows: [{ startDate: '09-01', endDate: '03-31', intervalDays: 28 }],
   }
 
-  it('shows the interval resolved for the current date instead of only the default', () => {
+  it('shows only the interval resolved for the current date', () => {
     const winterNow = new Date(2026, 10, 15, 12).getTime()
     renderCard('', { wateringSchedule }, { now: winterNow })
 
-    expect(screen.getByText('Every 28 days · 1 September to 31 March')).toBeTruthy()
+    expect(screen.getByText('Every 28 days')).toBeTruthy()
+    expect(screen.queryByText(/1 September to 31 March/)).toBeNull()
   })
 
   it('shows the default watering interval outside its override windows', () => {
@@ -116,11 +117,12 @@ describe('PlantCard schedules', () => {
       },
     }, { now: springNow, fertilizerDaysLeft: 5 })
 
-    expect(screen.getByText('Every 14 days · 1 March to 31 May')).toBeTruthy()
+    expect(screen.getByText('Every 14 days')).toBeTruthy()
+    expect(screen.queryByText(/1 March to 31 May/)).toBeNull()
     expect(screen.getByRole('button', { name: /fertilize/i })).toBeTruthy()
   })
 
-  it('opens watering and feeding schedule editors from the card actions', () => {
+  it('opens one calendar button for the combined care schedules editor', () => {
     const plantOverrides: Partial<Plant> = {
       wateringSchedule,
       feedingSchedule: {
@@ -129,11 +131,13 @@ describe('PlantCard schedules', () => {
     }
     const { onEditSchedule } = renderCard('', plantOverrides)
 
-    fireEvent.click(screen.getByRole('button', { name: /edit watering schedule for test plant/i }))
-    fireEvent.click(screen.getByRole('button', { name: /edit feeding schedule for test plant/i }))
+    expect(screen.getByRole('button', { name: /edit care schedules for test plant/i })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /watering schedule for test plant/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /feeding schedule for test plant/i })).toBeNull()
 
-    expect(onEditSchedule).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByRole('button', { name: /edit care schedules for test plant/i }))
+
+    expect(onEditSchedule).toHaveBeenCalledTimes(1)
     expect(onEditSchedule.mock.calls[0]?.[1]).toBe('watering')
-    expect(onEditSchedule.mock.calls[1]?.[1]).toBe('feeding')
   })
 })
