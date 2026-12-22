@@ -75,4 +75,4 @@ Code contributions are considered from accounts vetted and approved by the maint
 
 ## License and third-party assets
 
-**Plantjes.** is released under the [MIT+Beer License](./LICENSE). Bundled fonts, photography, and runtime dependencies keep their own terms; see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
+**Plantjes.** is released under the [MIT License](./LICENSE). Bundled fonts, photography, and runtime dependencies keep their own terms; see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

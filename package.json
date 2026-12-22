@@ -1,6 +1,7 @@
 {
   "name": "plantjes",
   "private": true,
+  "license": "MIT",
   "version": "1.5.4",
   "type": "module",
   "scripts": {
