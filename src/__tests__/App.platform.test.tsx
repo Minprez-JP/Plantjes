@@ -6,6 +6,7 @@ import type { Plant } from '../db'
 import { usePlantJournal, type PlantJournal } from '../hooks/usePlantJournal'
 import { setCloudApiBaseForTests } from '../lib/cloudAuth'
 import { isNativeMobilePlatform } from '../lib/platform'
+import { toPlantRows } from '../lib/plants'
 import type { PlantRow } from '../types'
 
 vi.mock('../lib/platform', () => ({ isNativeMobilePlatform: vi.fn() }))
@@ -176,7 +177,8 @@ describe('App platform shell', () => {
     expect(screen.queryByRole('button', { name: /water all/i })).toBeNull()
 
     const nav = screen.getByRole('navigation', { name: /main navigation/i })
-    expect(within(nav).getAllByRole('button')).toHaveLength(3)
+    expect(within(nav).getAllByRole('button').map((button) => button.textContent?.trim().replace(/^\d+/, '')))
+      .toEqual(['Collection', 'Care', 'Calendar', 'Account'])
     expect(within(nav).queryByRole('button', { name: /^water$/i })).toBeNull()
     expect(within(nav).queryByRole('button', { name: /^feed$/i })).toBeNull()
 
@@ -567,5 +569,192 @@ describe('App platform shell', () => {
     })
     expect(screen.getByRole('dialog')).toBeTruthy()
     expect(journal.waterPlants).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('mobile Calendar tab', () => {
+  const now = new Date(2026, 5, 10, 12, 0, 0).getTime()
+  const wholeYearFeeding = {
+    windows: [{ startDate: '01-01', endDate: '12-31', intervalDays: 30 }],
+  }
+  const daysAgo = (days: number) => new Date(now - days * 24 * 60 * 60 * 1000).toISOString()
+  const calendarPlants: Plant[] = [
+    makePlant({
+      id: 1,
+      name: 'Aloe',
+      location: 'Kitchen',
+      lastWateredAt: daysAgo(7),
+      lastFertilizedAt: daysAgo(31),
+      fertilizeEveryDays: 30,
+      feedingSchedule: wholeYearFeeding,
+    }),
+    makePlant({
+      id: 2,
+      name: 'Basil',
+      location: ' kitchen ',
+      lastWateredAt: daysAgo(6),
+      fertilizeEveryDays: undefined,
+      feedingSchedule: undefined,
+    }),
+    makePlant({
+      id: 3,
+      name: 'Fern',
+      location: 'Outdoor',
+      lastWateredAt: daysAgo(7),
+      fertilizeEveryDays: undefined,
+      feedingSchedule: undefined,
+    }),
+  ]
+  const initialRows = toPlantRows(calendarPlants, now)
+
+  function openCalendar() {
+    const nav = screen.getByRole('navigation', { name: /main navigation/i })
+    fireEvent.click(within(nav).getByRole('button', { name: /calendar/i }))
+  }
+
+  function todayCell() {
+    return screen.getByRole('button', { name: /2 plants to water, 1 plant to feed/ })
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(now)
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    journal.rows = initialRows
+    journal.dueRows = [initialRows[0], initialRows[2]]
+    journal.dueFeedRows = [initialRows[0]]
+    journal.feedingTrackedCount = 1
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('shows Care and Calendar next to each other with matching week totals and hash routing', () => {
+    render(<App />)
+
+    const nav = screen.getByRole('navigation', { name: /main navigation/i })
+    const labels = within(nav).getAllByRole('button').map((button) => button.textContent?.trim().replace(/^\d+/, ''))
+    expect(labels).toEqual(['Collection', 'Care', 'Calendar', 'Account'])
+
+    openCalendar()
+
+    expect(window.location.hash).toBe('#/calendar')
+    expect(screen.getByRole('heading', { name: /care schedule/i })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /tasks this week/i })).toBeTruthy()
+    expect(screen.getByText('3 plants need watering')).toBeTruthy()
+    expect(screen.getByText('1 plant needs feeding')).toBeTruthy()
+
+    // The week totals agree with the Care tab's due counts for today.
+    fireEvent.click(within(nav).getByRole('button', { name: /care/i }))
+    expect(screen.getByRole('tab', { name: /water \(2 due\)/i })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /feed \(1 due\)/i })).toBeTruthy()
+  })
+
+  it('shows only day totals in the month grid and navigates across months', () => {
+    render(<App />)
+    openCalendar()
+
+    const cell = todayCell()
+    expect(cell.getAttribute('aria-current')).toBe('date')
+    expect(cell.getAttribute('aria-pressed')).toBe('true')
+    expect(cell.textContent).toContain('10')
+    expect(cell.textContent).toContain('2')
+    expect(cell.textContent).toContain('1')
+
+    const grid = cell.parentElement
+    expect(grid).toBeTruthy()
+    expect(within(grid as HTMLElement).queryByText('Kitchen')).toBeNull()
+    expect(within(grid as HTMLElement).queryByText('Outdoor')).toBeNull()
+    expect(screen.getByRole('heading', { name: /june 2026/i })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next month' }))
+    expect(screen.getByRole('heading', { name: /july 2026/i })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Previous month' }))
+    expect(screen.getByRole('heading', { name: /june 2026/i })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Previous month' }))
+    expect(screen.getByRole('heading', { name: /may 2026/i })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }))
+    expect(screen.getByRole('heading', { name: /june 2026/i })).toBeTruthy()
+    expect(todayCell().getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('opens the grouped day list with care actions and reflects completed tasks', () => {
+    const { rerender } = render(<App />)
+    openCalendar()
+
+    const cell = todayCell()
+    cell.focus()
+    fireEvent.click(cell)
+
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: /10 june/i })).toBeTruthy()
+    expect(within(dialog).getByText('2 plants to water, 1 plant to feed')).toBeTruthy()
+    expect(within(dialog).getByRole('heading', { name: /kitchen/i }).textContent)
+      .toContain('1 to water, 1 to feed')
+    expect(within(dialog).getByRole('heading', { name: /outdoor/i }).textContent)
+      .toContain('1 to water')
+    expect(within(dialog).getByRole('button', { name: 'Mark Aloe as watered' })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Mark Aloe as fed' })).toBeTruthy()
+    expect(within(dialog).queryByRole('button', { name: 'Mark Basil as watered' })).toBeNull()
+    expect(within(dialog).getByRole('button', { name: 'Mark Fern as watered' })).toBeTruthy()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Mark Aloe as watered' }))
+    expect(journal.waterPlant).toHaveBeenCalledWith(initialRows[0].plant)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Mark Aloe as fed' }))
+    expect(journal.fertilizePlant).toHaveBeenCalledWith(initialRows[0].plant)
+
+    // Tomorrow's cell opens Basil with its care action.
+    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: /11 June: 1 plant to water$/ }))
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark Basil as watered' })).toBeTruthy()
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    journal.rows = toPlantRows([calendarPlants[1], calendarPlants[2]], now)
+    journal.dueRows = [initialRows[2]]
+    journal.dueFeedRows = []
+    rerender(<App />)
+
+    expect(screen.getByText('2 plants need watering')).toBeTruthy()
+    expect(screen.getByText('0 plants need feeding')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /10 June: 1 plant to water$/ })).toBeTruthy()
+  })
+
+  it('closes the day sheet on Escape and handles Android back before leaving the screen', () => {
+    render(<App />)
+    openCalendar()
+
+    const cell = todayCell()
+    cell.focus()
+    fireEvent.click(cell)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(cell)
+
+    fireEvent.click(cell)
+    const backEvent = new CustomEvent('plantjes:back', { cancelable: true })
+    fireEvent(window, backEvent)
+    expect(backEvent.defaultPrevented).toBe(true)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(window.location.hash).toBe('#/calendar')
+
+    const leaveEvent = new CustomEvent('plantjes:back', { cancelable: true })
+    fireEvent(window, leaveEvent)
+    expect(leaveEvent.defaultPrevented).toBe(true)
+    expect(window.location.hash).toBe('#/collection')
+  })
+
+  it('offers room watering from today and restores the Calendar hash', () => {
+    window.location.hash = '#/calendar'
+    const { unmount } = render(<App />)
+    expect(screen.getByRole('heading', { name: /care schedule/i })).toBeTruthy()
+
+    fireEvent.click(todayCell())
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /water a room/i }))
+    expect(within(screen.getByRole('dialog')).getByRole('heading', { name: /water a room/i })).toBeTruthy()
+    expect(window.location.hash).toBe('#/calendar')
+    unmount()
   })
 })

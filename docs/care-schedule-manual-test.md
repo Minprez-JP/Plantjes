@@ -30,7 +30,11 @@ Status values: `Pass`, `Fail`, `Not run`, or `Deferred (#150)`.
 | 13 | Notification tap routing | Notification routing is not implemented yet. | Tap routing cannot be tested. | n/a | Deferred (#150) |
 | 14 | Web build unchanged where platform behavior is not expected | Compare the web app's download, import, and account flows with the previous release. | Behavior matches the previous release apart from the schedule UI and the backup version. | Not run | n/a |
 | 15 | Android lifecycle | Create a schedule, force-stop the app, and reopen it. Repeat after a device restart. | Schedules survive the restart. | n/a | Not run |
-| 16 | Layout at 360 dp | Open the schedule dialog and the month-range picker at 360 dp, with the keyboard open in both orientations. | Controls stay reachable and readable. | n/a | Not run |
+| 16 | Layout at 360 dp | Open the schedule dialog, the month-range picker, and **Calendar** at 360 dp, with the keyboard open in both orientations. | Controls, month cells, and care actions stay reachable and readable without horizontal scroll. | n/a | Not run |
+| 17 | Calendar week overview | On Android, open **Calendar** and compare **Tasks this week** with the **Care** tab due lists for today. | Blue watering and terracotta feeding lines are both shown, including when one count is zero; today's counts match the Care Water and Feed sub-tabs. | Not run | Not run |
+| 18 | Month totals-only grid | Navigate to previous and next months and back to **Today** in **Calendar**. | Each day shows only total watering and feeding amounts with blue and terracotta cues; no location rows appear in the grid; today and the selected day are marked accessibly. | Not run | Not run |
+| 19 | Calendar day detail and care actions | Tap a day with tasks in **Calendar**, then mark a plant as **Watered** or **Fed**. | The sheet groups the full plant list by location with per-location watering and feeding counts and the usual care actions; completing a task updates the week overview and month totals immediately. | Not run | Not run |
+| 20 | Calendar navigation and back | Open **Calendar**, tap a day, press the Android back button twice, then reopen **Calendar** and force-stop/restart the app. | Back closes the day sheet first, then returns to **Collection**; `#/calendar` restores the Calendar screen; the screen survives a restart. | n/a | Not run |
 
 ## Automated checks at the final commit
 

@@ -822,6 +822,238 @@
   font-weight: var(--weight-semibold);
 }
 
+/* Calendar: week totals first, then a totals-only month grid and a
+   location-grouped day sheet with the usual care actions. */
+.mobile-shell .mobile-calendar-screen {
+  display: grid;
+  gap: var(--space-5);
+  padding-bottom: calc(var(--space-5) + var(--mobile-safe-bottom));
+}
+
+.mobile-shell .mobile-calendar-week {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+}
+
+.mobile-shell .mobile-calendar-week h2,
+.mobile-shell .mobile-calendar-month-header h2 {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: 500;
+  line-height: var(--leading-tight);
+}
+
+.mobile-shell .mobile-calendar-week-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: 14px;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.mobile-shell .mobile-calendar-week-line.is-water,
+.mobile-shell .mobile-calendar-count.is-water,
+.mobile-shell .mobile-calendar-legend .is-water {
+  color: var(--blue);
+  background: var(--blue-soft);
+}
+
+.mobile-shell .mobile-calendar-week-line.is-feed,
+.mobile-shell .mobile-calendar-count.is-feed,
+.mobile-shell .mobile-calendar-legend .is-feed {
+  color: var(--coral-ink);
+  background: var(--coral-soft);
+}
+
+.mobile-shell .mobile-calendar-month {
+  padding: var(--space-4) var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+}
+
+.mobile-shell .mobile-calendar-month-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) var(--space-3);
+}
+
+.mobile-shell .mobile-calendar-month-header h2 {
+  margin: 0;
+}
+
+.mobile-shell .mobile-calendar-month-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.mobile-shell .mobile-calendar-month-controls .icon-button {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+}
+
+.mobile-shell .mobile-calendar-month-controls .button {
+  min-height: 40px;
+  padding: 0 var(--space-3);
+}
+
+.mobile-shell .mobile-calendar-weekdays,
+.mobile-shell .mobile-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.mobile-shell .mobile-calendar-weekdays {
+  margin-bottom: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-caps);
+  text-align: center;
+}
+
+.mobile-shell .mobile-calendar-cell,
+.mobile-shell .mobile-calendar-blank {
+  min-width: 0;
+  min-height: 60px;
+}
+
+.mobile-shell .mobile-calendar-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: var(--space-1) 2px;
+  color: var(--ink);
+  background: var(--green-tint);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  font-size: var(--text-md);
+}
+
+.mobile-shell .mobile-calendar-cell.is-today {
+  border-color: var(--green);
+}
+
+.mobile-shell .mobile-calendar-cell.is-selected {
+  color: var(--green-dark);
+  background: var(--green-soft);
+  border-color: var(--green-dark);
+  box-shadow: inset 0 0 0 1px var(--green-dark);
+}
+
+.mobile-shell .mobile-calendar-day-number {
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+}
+
+.mobile-shell .mobile-calendar-cell.is-today .mobile-calendar-day-number {
+  color: var(--green-dark);
+  font-weight: var(--weight-bold);
+  text-decoration: underline;
+}
+
+.mobile-shell .mobile-calendar-count {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 1px 2px;
+  border-radius: 6px;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+}
+
+.mobile-shell .mobile-calendar-legend {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-4);
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.mobile-shell .mobile-calendar-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px var(--space-2);
+  border-radius: var(--radius-round);
+}
+
+.mobile-shell .mobile-filter-sheet.mobile-calendar-sheet {
+  max-height: min(88dvh, 760px);
+}
+
+.mobile-shell .mobile-calendar-detail-groups {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-2) 0 var(--space-6);
+}
+
+.mobile-shell .mobile-calendar-location h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px var(--space-2);
+  margin-bottom: var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: 500;
+  line-height: var(--leading-tight);
+}
+
+.mobile-shell .mobile-calendar-location h3 small {
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.mobile-shell .mobile-calendar-plant-list {
+  gap: var(--space-2);
+}
+
+.mobile-shell .mobile-calendar-actions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.mobile-shell .mobile-calendar-actions .mobile-care-done {
+  min-width: 88px;
+  min-height: 48px;
+}
+
+.mobile-shell .mobile-calendar-actions .mobile-care-done.is-feed {
+  color: var(--on-accent);
+  background: var(--coral);
+  border-color: var(--coral-ink);
+}
+
 /* Account: local-first settings with large, obvious backup actions. */
 .mobile-account-card {
   display: grid;

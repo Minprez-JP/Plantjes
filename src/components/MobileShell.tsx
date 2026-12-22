@@ -8,7 +8,10 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  CalendarDays,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Droplets,
   KeyRound,
@@ -27,6 +30,13 @@ import type { Plant } from '../db'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { useLogoutConfirm } from '../hooks/useLogoutConfirm'
 import { formatResolvedCareDetail, resolveFeedingInterval, resolveWateringInterval } from '../lib/careSchedule'
+import {
+  projectCareCalendar,
+  selectCareDayDetail,
+  toLocalDayKey,
+  type CareDayDetail,
+  type CareLocationGroup,
+} from '../lib/careCalendar'
 import { listPlantLocations, selectRoomRows } from '../lib/plants'
 import type { CareType, PlantRow } from '../types'
 import { CloudSignInForm } from './CloudSignInForm'
@@ -34,7 +44,7 @@ import { CollectionSection } from './CollectionSection'
 import { FilterSelect } from './FilterSelect'
 import { NewPasswordDialog } from './NewPasswordDialog'
 
-const MOBILE_SCREENS = ['collection', 'care', 'account'] as const
+const MOBILE_SCREENS = ['collection', 'care', 'calendar', 'account'] as const
 export type MobileScreen = (typeof MOBILE_SCREENS)[number]
 
 const CARE_TABS = ['water', 'feed'] as const
@@ -43,7 +53,20 @@ type CareTab = (typeof CARE_TABS)[number]
 const SCREEN_TITLES: Record<MobileScreen, string> = {
   collection: 'Collection',
   care: 'Care',
+  calendar: 'Calendar',
   account: 'Account',
+}
+
+const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
+const MONTH_TITLE_FORMAT = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' })
+const DAY_TITLE_FORMAT = new Intl.DateTimeFormat(undefined, {
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+})
+
+function pluralPlants(count: number) {
+  return `${count} ${count === 1 ? 'plant' : 'plants'}`
 }
 
 const CARE_TAB_LABELS: Record<CareTab, string> = {
@@ -233,6 +256,7 @@ export function MobileShell({
   const navItems = [
     { id: 'collection', label: 'Collection', icon: LayoutGrid, count: rows.length },
     { id: 'care', label: 'Care', icon: Sprout, count: dueRows.length + dueFeedRows.length },
+    { id: 'calendar', label: 'Calendar', icon: CalendarDays, count: undefined },
     { id: 'account', label: 'Account', icon: UserRound, count: undefined },
   ] as const
 
@@ -278,6 +302,16 @@ export function MobileShell({
               allRows={rows}
               loading={loading}
               feedingTrackedCount={feedingTrackedCount}
+              onWater={onWater}
+              onWaterMany={onWaterMany}
+              onFertilize={onFertilize}
+            />
+          )}
+
+          {screen === 'calendar' && (
+            <MobileCalendarScreen
+              rows={rows}
+              loading={loading}
               onWater={onWater}
               onWaterMany={onWaterMany}
               onFertilize={onFertilize}
@@ -787,6 +821,399 @@ function MobileCareScreen({
           ))}
         </ul>
       )}
+    </section>
+  )
+}
+
+interface MobileCalendarScreenProps {
+  rows: PlantRow[]
+  loading: boolean
+  onWater: (plant: Plant) => void
+  onWaterMany: (plants: readonly Plant[]) => Promise<boolean>
+  onFertilize: (plant: Plant) => void
+}
+
+interface CalendarMonthCell {
+  key: string
+  day: number
+  wateringCount: number
+  feedingCount: number
+}
+
+function describeDayTasks(wateringCount: number, feedingCount: number) {
+  const parts: string[] = []
+  if (wateringCount > 0) parts.push(`${pluralPlants(wateringCount)} to water`)
+  if (feedingCount > 0) parts.push(`${pluralPlants(feedingCount)} to feed`)
+  return parts.length ? parts.join(', ') : 'No care tasks'
+}
+
+/**
+ * The Calendar tab projects the same rows as the Care tab onto local calendar
+ * days. Totals stay in the month grid; full plant lists and care actions live
+ * in the day detail sheet so the grid never needs per-location rows.
+ */
+function MobileCalendarScreen({
+  rows,
+  loading,
+  onWater,
+  onWaterMany,
+  onFertilize,
+}: MobileCalendarScreenProps) {
+  const today = new Date()
+  const todayKey = toLocalDayKey(today)
+  const [viewMonth, setViewMonth] = useState(() => ({
+    year: today.getFullYear(),
+    month: today.getMonth(),
+  }))
+  const [selectedDay, setSelectedDay] = useState(todayKey)
+  const [detailDay, setDetailDay] = useState<string | null>(null)
+  const [roomDialogOpen, setRoomDialogOpen] = useState(false)
+  const [notice, setNotice] = useState('')
+
+  const weekRange = useMemo(() => {
+    const [year, month, day] = todayKey.split('-').map(Number)
+    const start = new Date(year, month - 1, day)
+    return { start, end: new Date(year, month - 1, day + 6) }
+  }, [todayKey])
+
+  const weekTotals = useMemo(() => {
+    const { days } = projectCareCalendar(rows, weekRange, Date.now())
+    let watering = 0
+    let feeding = 0
+    for (const totals of days.values()) {
+      watering += totals.wateringCount
+      feeding += totals.feedingCount
+    }
+    return { watering, feeding }
+  }, [rows, weekRange])
+
+  const monthRange = useMemo(() => ({
+    start: new Date(viewMonth.year, viewMonth.month, 1),
+    end: new Date(viewMonth.year, viewMonth.month + 1, 0),
+  }), [viewMonth.year, viewMonth.month])
+
+  const monthCells = useMemo<Array<CalendarMonthCell | null>>(() => {
+    const { days } = projectCareCalendar(rows, monthRange, Date.now())
+    const leadingBlanks = Array.from(
+      { length: new Date(viewMonth.year, viewMonth.month, 1).getDay() },
+      () => null,
+    )
+    const cells: CalendarMonthCell[] = [...days.entries()].map(([key, totals]) => ({
+      key,
+      day: Number(key.slice(8, 10)),
+      wateringCount: totals.wateringCount,
+      feedingCount: totals.feedingCount,
+    }))
+    return [...leadingBlanks, ...cells]
+  }, [rows, monthRange, viewMonth.year, viewMonth.month])
+
+  const dayDetail = useMemo(
+    () => detailDay ? selectCareDayDetail(rows, detailDay, Date.now()) : null,
+    [rows, detailDay],
+  )
+
+  function shiftMonth(delta: number) {
+    setViewMonth(({ year, month }) => {
+      const next = new Date(year, month + delta, 1)
+      return { year: next.getFullYear(), month: next.getMonth() }
+    })
+  }
+
+  function goToToday() {
+    const now = new Date()
+    setViewMonth({ year: now.getFullYear(), month: now.getMonth() })
+    setSelectedDay(toLocalDayKey(now))
+  }
+
+  return (
+    <section className="mobile-calendar-screen">
+      <header className="mobile-screen-heading">
+        <p className="mobile-eyebrow">CALENDAR</p>
+        <h1>Care schedule</h1>
+        <p>Projected watering and feeding days for your plants.</p>
+      </header>
+
+      <section className="mobile-calendar-week" aria-labelledby="mobile-calendar-week-title">
+        <h2 id="mobile-calendar-week-title">Tasks this week</h2>
+        <p className="mobile-calendar-week-line is-water">
+          <Droplets size={18} aria-hidden="true" />
+          <span>{pluralPlants(weekTotals.watering)} {weekTotals.watering === 1 ? 'needs' : 'need'} watering</span>
+        </p>
+        <p className="mobile-calendar-week-line is-feed">
+          <Leaf size={18} aria-hidden="true" />
+          <span>{pluralPlants(weekTotals.feeding)} {weekTotals.feeding === 1 ? 'needs' : 'need'} feeding</span>
+        </p>
+      </section>
+
+      <section className="mobile-calendar-month" aria-labelledby="mobile-calendar-month-title">
+        <div className="mobile-calendar-month-header">
+          <h2 id="mobile-calendar-month-title">
+            {MONTH_TITLE_FORMAT.format(new Date(viewMonth.year, viewMonth.month, 1))}
+          </h2>
+          <div className="mobile-calendar-month-controls">
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Previous month"
+              onClick={() => shiftMonth(-1)}
+            >
+              <ChevronLeft size={19} aria-hidden="true" />
+            </button>
+            <button type="button" className="button button-outline" onClick={goToToday}>
+              Today
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Next month"
+              onClick={() => shiftMonth(1)}
+            >
+              <ChevronRight size={19} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <div className="mobile-calendar-weekdays" aria-hidden="true">
+          {WEEKDAY_LABELS.map((label) => <span key={label}>{label}</span>)}
+        </div>
+        <div className="mobile-calendar-grid">
+          {monthCells.map((cell, index) => cell ? (
+            <button
+              key={cell.key}
+              type="button"
+              className={[
+                'mobile-calendar-cell',
+                cell.key === todayKey ? 'is-today' : '',
+                selectedDay === cell.key ? 'is-selected' : '',
+              ].filter(Boolean).join(' ')}
+              aria-label={`${DAY_TITLE_FORMAT.format(new Date(viewMonth.year, viewMonth.month, cell.day))}: ${describeDayTasks(cell.wateringCount, cell.feedingCount)}`}
+              aria-current={cell.key === todayKey ? 'date' : undefined}
+              aria-pressed={selectedDay === cell.key}
+              onClick={() => {
+                setSelectedDay(cell.key)
+                setDetailDay(cell.key)
+              }}
+            >
+              <span className="mobile-calendar-day-number">{cell.day}</span>
+              {cell.wateringCount > 0 && (
+                <span className="mobile-calendar-count is-water">
+                  <Droplets size={11} aria-hidden="true" />
+                  <span>{cell.wateringCount}</span>
+                </span>
+              )}
+              {cell.feedingCount > 0 && (
+                <span className="mobile-calendar-count is-feed">
+                  <Leaf size={11} aria-hidden="true" />
+                  <span>{cell.feedingCount}</span>
+                </span>
+              )}
+            </button>
+          ) : <span key={`blank-${index}`} className="mobile-calendar-blank" aria-hidden="true" />)}
+        </div>
+        <p className="mobile-calendar-legend">
+          <span className="is-water"><Droplets size={13} aria-hidden="true" /> Water</span>
+          <span className="is-feed"><Leaf size={13} aria-hidden="true" /> Feed</span>
+        </p>
+        {loading && <p className="mobile-loading">Opening your plant journal...</p>}
+        {notice && <p className="mobile-water-notice" role="status">{notice}</p>}
+      </section>
+
+      {dayDetail && (
+        <MobileCareDayDialog
+          detail={dayDetail}
+          todayKey={todayKey}
+          onClose={() => setDetailDay(null)}
+          onWater={onWater}
+          onFertilize={onFertilize}
+          onWaterRoom={() => {
+            setDetailDay(null)
+            setNotice('')
+            setRoomDialogOpen(true)
+          }}
+        />
+      )}
+
+      {roomDialogOpen && (
+        <MobileRoomWaterDialog
+          rows={rows}
+          onClose={() => setRoomDialogOpen(false)}
+          onWaterMany={onWaterMany}
+          onWatered={(count) => {
+            setRoomDialogOpen(false)
+            setNotice(`Watered ${count} ${count === 1 ? 'plant' : 'plants'}.`)
+          }}
+        />
+      )}
+    </section>
+  )
+}
+
+interface MobileCareDayDialogProps {
+  detail: CareDayDetail
+  todayKey: string
+  onClose: () => void
+  onWater: (plant: Plant) => void
+  onFertilize: (plant: Plant) => void
+  onWaterRoom: () => void
+}
+
+function MobileCareDayDialog({
+  detail,
+  todayKey,
+  onClose,
+  onWater,
+  onFertilize,
+  onWaterRoom,
+}: MobileCareDayDialogProps) {
+  const dialogRef = useDialogFocus<HTMLElement>(onClose)
+  const [year, month, day] = detail.day.split('-').map(Number)
+  const date = new Date(year, month - 1, day)
+
+  return (
+    <div
+      className="dialog-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <section
+        className="plant-dialog mobile-filter-sheet mobile-calendar-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mobile-calendar-day-title"
+        tabIndex={-1}
+        ref={dialogRef}
+      >
+        <div className="dialog-header">
+          <div>
+            <p className="eyebrow">CARE SCHEDULE</p>
+            <h2 id="mobile-calendar-day-title">{DAY_TITLE_FORMAT.format(date)}</h2>
+          </div>
+          <button
+            type="button"
+            className="icon-button"
+            data-autofocus
+            aria-label="Close dialog"
+            onClick={onClose}
+          >
+            <X size={19} aria-hidden="true" />
+          </button>
+        </div>
+
+        <p className="dialog-intro">
+          {describeDayTasks(detail.wateringCount, detail.feedingCount)}
+        </p>
+
+        {detail.locations.length === 0 ? (
+          <div className="mobile-empty mobile-room-empty">
+            <h3>No plants scheduled</h3>
+            <p>Nothing needs care on this day.</p>
+          </div>
+        ) : (
+          <div className="mobile-calendar-detail-groups">
+            {detail.locations.map((group, index) => (
+              <MobileCareDayLocationGroup
+                key={group.normalizedName}
+                group={group}
+                headingId={`mobile-calendar-location-${index}`}
+                onWater={onWater}
+                onFertilize={onFertilize}
+              />
+            ))}
+          </div>
+        )}
+
+        {detail.wateringCount > 0 && detail.day === todayKey && (
+          <footer className="dialog-footer">
+            <div>
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={onWaterRoom}
+              >
+                <Droplets size={16} aria-hidden="true" />
+                Water a room
+              </button>
+            </div>
+          </footer>
+        )}
+      </section>
+    </div>
+  )
+}
+
+function sameCarePlant(first: Plant, second: Plant) {
+  return first === second || (first.id !== undefined && first.id === second.id)
+}
+
+function MobileCareDayLocationGroup({
+  group,
+  headingId,
+  onWater,
+  onFertilize,
+}: {
+  group: CareLocationGroup
+  headingId: string
+  onWater: (plant: Plant) => void
+  onFertilize: (plant: Plant) => void
+}) {
+  const summary = [
+    `${group.wateringCount} to water`,
+    ...(group.feedingCount > 0 ? [`${group.feedingCount} to feed`] : []),
+  ].join(', ')
+
+  return (
+    <section className="mobile-calendar-location" aria-labelledby={headingId}>
+      <h3 id={headingId}>
+        <span>{group.location}</span>
+        <small>{summary}</small>
+      </h3>
+      <ul className="mobile-care-list mobile-calendar-plant-list">
+        {group.rows.map(({ plant, now }) => {
+          const watering = group.watering.some((row) => sameCarePlant(row.plant, plant))
+          const feeding = group.feeding.some((row) => sameCarePlant(row.plant, plant))
+          const detail = watering
+            ? formatResolvedCareDetail(resolveWateringInterval(plant, new Date(now ?? Date.now())))
+            : formatResolvedCareDetail(resolveFeedingInterval(plant, new Date(now ?? Date.now())))
+          return (
+            <li key={plant.id} className="mobile-care-row">
+              <span className="mobile-care-copy">
+                <strong>{plant.name}</strong>
+                <small>{plant.location || plant.environment}</small>
+              </span>
+              <span className="mobile-care-detail">
+                {[watering ? 'Water today' : '', feeding ? 'Feed today' : ''].filter(Boolean).join(' · ') || detail}
+              </span>
+              {(watering || feeding) && (
+                <span className="mobile-calendar-actions">
+                  {watering && (
+                    <button
+                      type="button"
+                      className="mobile-care-done"
+                      aria-label={`Mark ${plant.name} as watered`}
+                      onClick={() => onWater(plant)}
+                    >
+                      <Check size={17} aria-hidden="true" />
+                      <span>Watered</span>
+                    </button>
+                  )}
+                  {feeding && (
+                    <button
+                      type="button"
+                      className="mobile-care-done is-feed"
+                      aria-label={`Mark ${plant.name} as fed`}
+                      onClick={() => onFertilize(plant)}
+                    >
+                      <Check size={17} aria-hidden="true" />
+                      <span>Fed</span>
+                    </button>
+                  )}
+                </span>
+              )}
+            </li>
+          )
+        })}
+      </ul>
     </section>
   )
 }
