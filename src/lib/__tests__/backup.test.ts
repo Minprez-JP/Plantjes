@@ -272,6 +272,26 @@ describe('parsePlantjes', () => {
     })
   })
 
+  it('keeps a fertilizer type when no feeding schedule is stored', () => {
+    const result = parsePlantjes(JSON.stringify({
+      format: BACKUP_FORMAT,
+      version: BACKUP_VERSION,
+      plants: [{
+        name: 'Basil',
+        environment: 'Indoor',
+        waterEveryDays: 9,
+        lastWateredAt: NOW_ISO,
+        fertilizerType: 'Organic feed',
+        createdAt: NOW_ISO,
+      }],
+    }), { now: new Date(NOW) })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error(result.error)
+    expect(result.plants[0].fertilizerType).toBe('Organic feed')
+    expect(result.plants[0].feedingSchedule).toEqual({ windows: [] })
+  })
+
   it('drops invalid schedule windows without rejecting the plant', () => {
     const result = parsePlantjes(JSON.stringify({
       format: BACKUP_FORMAT,

@@ -3,6 +3,7 @@ import type { PlantLocation } from '../../db'
 import { TEXT_LIMITS } from '../constants'
 import {
   findLocationByName,
+  mergeLocations,
   normalizeLocationName,
   sortLocations,
   validateLocationName,
@@ -86,5 +87,20 @@ describe('sortLocations', () => {
 
     expect(sorted.map((location) => location.name)).toEqual(['Balcony', 'Kitchen', 'Shed'])
     expect(input.map((location) => location.name)).toEqual(['Shed', 'Balcony', 'Kitchen'])
+  })
+})
+
+describe('mergeLocations', () => {
+  it('adds rooms used by plants that are missing from the saved list', () => {
+    expect(mergeLocations([kitchen], ['Room2', 'Room1', 'Room1'])).toEqual([
+      { name: 'Kitchen window', normalizedName: 'kitchen window', id: 1 },
+      { name: 'Room1', normalizedName: 'room1' },
+      { name: 'Room2', normalizedName: 'room2' },
+    ])
+  })
+
+  it('keeps saved locations that are not assigned to a plant', () => {
+    expect(mergeLocations([kitchen], []).map((location) => location.name))
+      .toEqual(['Kitchen window'])
   })
 })

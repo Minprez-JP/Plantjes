@@ -146,15 +146,18 @@ describe('scheduled care rows', () => {
     expect(selectFertilizerDueRows(rows)).toEqual([])
   })
 
-  it('uses the watering default and untracked feeding outside the season', () => {
+  it('uses the watering default and projects feeding to the next season', () => {
     const summerNow = new Date(2026, 6, 1, 12).getTime()
     const rows = toPlantRows([seasonal], summerNow)
     const [row] = rows
 
     expect(row.daysLeft).toBeLessThanOrEqual(0)
-    expect(row.fertilizerDaysLeft).toBeNull()
+    expect(row.fertilizerDaysLeft).toBe(62)
     expect(selectDueRows(rows)).toHaveLength(1)
     expect(selectFertilizerDueRows(rows)).toEqual([])
+    expect(formatNextFeeding(rows, summerNow)).toBe(
+      formatOverviewDate(new Date(2026, 8, 1, 12)),
+    )
   })
 })
 

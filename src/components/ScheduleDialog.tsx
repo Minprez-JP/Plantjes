@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { AlertCircle, Check, Info, Plus, Trash2, X } from 'lucide-react'
 import type { CareSchedule, Plant } from '../db'
 import { useDialogFocus } from '../hooks/useDialogFocus'
@@ -18,6 +18,7 @@ interface ScheduleDialogProps {
   plant: Plant
   type: CareType
   error: string
+  onTypeChange: (type: CareType) => void
   onClose: () => void
   onSave: (schedule: CareSchedule) => Promise<void>
 }
@@ -57,7 +58,13 @@ function initialWindows(plant: Plant, type: CareType): EditorWindow[] {
  * windows; the hook mirrors the active interval into legacy fields for the
  * surfaces that are still being migrated in #142.
  */
-export function ScheduleDialog({ plant, type, error, onClose, onSave }: ScheduleDialogProps) {
+const CARE_TABS: readonly CareType[] = ['watering', 'feeding']
+
+function careTabId(type: CareType) {
+  return `care-tab-${type}`
+}
+
+export function ScheduleDialog({ plant, type, error, onTypeChange, onClose, onSave }: ScheduleDialogProps) {
   const isWatering = type === 'watering'
   const [defaultIntervalDays, setDefaultIntervalDays] = useState(String(
     plant.wateringSchedule?.defaultIntervalDays ?? plant.waterEveryDays ?? DEFAULT_WATERING_DAYS,
@@ -66,6 +73,7 @@ export function ScheduleDialog({ plant, type, error, onClose, onSave }: Schedule
   const [validation, setValidation] = useState<ScheduleIssue | null>(null)
   const [saving, setSaving] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
+  const tabRefs = useRef<Record<CareType, HTMLButtonElement | null>>({ watering: null, feeding: null })
   const nextKey = useRef(windows.length + 1)
   const dialogRef = useDialogFocus<HTMLElement>(onClose)
   const message = validation?.error || error
@@ -77,6 +85,32 @@ export function ScheduleDialog({ plant, type, error, onClose, onSave }: Schedule
     ) ?? formRef.current?.elements.namedItem(validation.field)
     if (control instanceof HTMLElement) control.focus()
   }, [validation])
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let nextIndex: number
+
+    switch (event.key) {
+      case 'ArrowRight':
+        nextIndex = (index + 1) % CARE_TABS.length
+        break
+      case 'ArrowLeft':
+        nextIndex = (index - 1 + CARE_TABS.length) % CARE_TABS.length
+        break
+      case 'Home':
+        nextIndex = 0
+        break
+      case 'End':
+        nextIndex = CARE_TABS.length - 1
+        break
+      default:
+        return
+    }
+
+    event.preventDefault()
+    const nextType = CARE_TABS[nextIndex]
+    onTypeChange(nextType)
+    tabRefs.current[nextType]?.focus()
+  }
 
   function invalidProps(field: string) {
     if (validation?.field !== field) return {}
@@ -158,12 +192,39 @@ export function ScheduleDialog({ plant, type, error, onClose, onSave }: Schedule
         <div className="dialog-header">
           <div>
             <p className="eyebrow">RECURRING CARE</p>
-            <h2 id="schedule-dialog-title">{isWatering ? 'Watering schedule' : 'Feeding schedule'}</h2>
+            <h2 id="schedule-dialog-title">Care schedules</h2>
           </div>
           <button type="button" className="icon-button" onClick={onClose} aria-label="Close dialog"><X size={19} /></button>
         </div>
 
-        <form ref={formRef} onSubmit={handleSubmit} noValidate>
+        <div className="form-tabs" role="tablist" aria-label="Care schedules">
+          {CARE_TABS.map((tab, index) => (
+            <button
+              key={tab}
+              ref={(node) => { tabRefs.current[tab] = node }}
+              type="button"
+              role="tab"
+              id={careTabId(tab)}
+              aria-selected={type === tab}
+              aria-controls="schedule-dialog-panel"
+              tabIndex={type === tab ? 0 : -1}
+              className="form-tab"
+              onClick={() => onTypeChange(tab)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
+            >
+              {tab === 'watering' ? 'Watering' : 'Feeding'}
+            </button>
+          ))}
+        </div>
+
+        <form
+          ref={formRef}
+          id="schedule-dialog-panel"
+          role="tabpanel"
+          aria-labelledby={careTabId(type)}
+          onSubmit={handleSubmit}
+          noValidate
+        >
           <p className="dialog-intro">
             {isWatering
               ? `${plant.name} uses a default watering interval. Add windows to override it during part of the year.`

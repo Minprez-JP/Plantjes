@@ -13,7 +13,7 @@ import {
   resolveFeedingInterval,
   scheduleFieldsDiffer,
 } from '../lib/careSchedule'
-import { sortLocations, validateLocationName } from '../lib/locations'
+import { mergeLocations, sortLocations, validateLocationName } from '../lib/locations'
 import { parseNote } from '../lib/notes'
 import { buildPlantRecord } from '../lib/plantRecord'
 import {
@@ -168,7 +168,10 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
 
         if (!cancelled) {
           setPlants(normalizedPlants)
-          setLocations(sortLocations(storedLocations))
+          setLocations(mergeLocations(
+            storedLocations,
+            normalizedPlants.map((plant) => plant.location),
+          ))
           setLoadError('')
         }
       } catch {
@@ -196,9 +199,19 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
   /** Re-reads the database after cloud sync writes photos or remote fields. */
   const reloadPlants = useCallback(async () => {
     try {
-      const storedPlants = await plantDatabase.plants.toArray()
+      const [storedPlants, storedLocations] = await Promise.all([
+        plantDatabase.plants.toArray(),
+        plantDatabase.locations.toArray(),
+      ])
       const migrationNow = new Date(now()).toISOString()
-      setPlants(storedPlants.map((plant) => normalizePlantSchedules(plant, migrationNow)))
+      const normalizedPlants = storedPlants.map((plant) => (
+        normalizePlantSchedules(plant, migrationNow)
+      ))
+      setPlants(normalizedPlants)
+      setLocations(mergeLocations(
+        storedLocations,
+        normalizedPlants.map((plant) => plant.location),
+      ))
     } catch {
       // Keep the in-memory collection if a re-read fails.
     }
@@ -462,6 +475,10 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
       const importedPlants = backup.plants.map((plant) => (
         normalizePlantSchedules(plant, migrationNow)
       ))
+      const importedLocations = mergeLocations(
+        backup.locations,
+        importedPlants.map((plant) => plant.location),
+      )
       const { plantIds, locationIds } = await plantDatabase.transaction(
         'rw',
         plantDatabase.plants,
@@ -473,8 +490,8 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
           const savedPlantIds = importedPlants.length
             ? await plantDatabase.plants.bulkAdd(importedPlants, { allKeys: true })
             : []
-          const savedLocationIds = backup.locations.length
-            ? await plantDatabase.locations.bulkAdd(backup.locations, { allKeys: true })
+          const savedLocationIds = importedLocations.length
+            ? await plantDatabase.locations.bulkAdd(importedLocations, { allKeys: true })
             : []
 
           return { plantIds: savedPlantIds, locationIds: savedLocationIds }
@@ -483,7 +500,7 @@ export function usePlantJournal(now: () => number = Date.now): PlantJournal {
 
       setPlants(importedPlants.map((plant, index) => ({ ...plant, id: plantIds[index] })))
       setLocations(sortLocations(
-        backup.locations.map((location, index) => ({ ...location, id: locationIds[index] })),
+        importedLocations.map((location, index) => ({ ...location, id: locationIds[index] })),
       ))
       setImportOpen(false)
       setFormOpen(false)

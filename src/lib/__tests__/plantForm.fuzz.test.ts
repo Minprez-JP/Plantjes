@@ -50,9 +50,12 @@ function generatedFormData(random: () => number, corrupt = false) {
   const maxHumidity = minHumidity === undefined
     ? (random() < 0.5 ? randomInt(random, 0, 100) : undefined)
     : randomInt(random, minHumidity, 100)
+  // Feeding intervals belong to the schedule editor. Keep one in the generated
+  // form data to prove the plant form ignores it even when it looks valid.
   const fertilizeEveryDays = random() < 0.6
     ? randomInt(random, 1, MAX_FEEDING_DAYS)
     : undefined
+  const fertilizerType = random() < 0.2 ? '' : randomPick(random, FERTILIZER_TYPE_OPTIONS)
 
   set('name', readableText(random, TEXT_LIMITS.name, 'Plant'))
   set('species', readableText(random, TEXT_LIMITS.species, 'Fern'))
@@ -62,9 +65,7 @@ function generatedFormData(random: () => number, corrupt = false) {
   set('light', randomPick(random, LIGHT_OPTIONS))
   set('waterEveryDays', String(randomInt(random, 1, MAX_WATERING_DAYS)))
   set('fertilizeEveryDays', fertilizeEveryDays === undefined ? '' : String(fertilizeEveryDays))
-  set('fertilizerType', fertilizeEveryDays === undefined
-    ? ''
-    : randomPick(random, FERTILIZER_TYPE_OPTIONS))
+  set('fertilizerType', fertilizerType)
   set('minTemperature', minTemperature === undefined ? '' : String(minTemperature))
   set('maxTemperature', maxTemperature === undefined ? '' : String(maxTemperature))
   set('minHumidity', minHumidity === undefined ? '' : String(minHumidity))
@@ -141,12 +142,9 @@ function expectValidSubmission(submission: PlantFormSubmission) {
 
   expect(values.waterEveryDays).toBeGreaterThanOrEqual(1)
   expect(values.waterEveryDays).toBeLessThanOrEqual(MAX_WATERING_DAYS)
-  if (values.fertilizeEveryDays !== undefined) {
-    expect(values.fertilizeEveryDays).toBeGreaterThanOrEqual(1)
-    expect(values.fertilizeEveryDays).toBeLessThanOrEqual(MAX_FEEDING_DAYS)
-    if (values.fertilizerType !== undefined) {
-      expect(FERTILIZER_TYPE_OPTIONS).toContain(values.fertilizerType)
-    }
+  expect('fertilizeEveryDays' in values).toBe(false)
+  if (values.fertilizerType !== undefined) {
+    expect(FERTILIZER_TYPE_OPTIONS).toContain(values.fertilizerType)
   }
 
   for (const [minimum, maximum] of [

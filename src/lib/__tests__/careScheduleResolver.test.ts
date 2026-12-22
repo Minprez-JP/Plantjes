@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  nextFeedingWindowDate,
   resolveFeedingInterval,
   resolveWateringInterval,
 } from '../careSchedule'
@@ -159,5 +160,47 @@ describe('resolveFeedingInterval', () => {
 
   it('never schedules a plant with no feeding data', () => {
     expect(resolveFeedingInterval(makePlant(), localDate(5, 1))).toBeNull()
+  })
+})
+
+describe('nextFeedingWindowDate', () => {
+  it('returns the same date when it is already inside a window', () => {
+    const schedule = {
+      windows: [{ startDate: '10-01', endDate: '12-31', intervalDays: 30 }],
+    }
+    const date = new Date(2026, 11, 21, 12)
+
+    expect(nextFeedingWindowDate(schedule, date)).toBe(date)
+  })
+
+  it('skips outside a window to the next window start in the following year', () => {
+    const schedule = {
+      windows: [{ startDate: '10-01', endDate: '12-31', intervalDays: 30 }],
+    }
+
+    expect(nextFeedingWindowDate(schedule, new Date(2027, 0, 20, 12))?.toISOString())
+      .toBe(new Date(2027, 9, 1, 12).toISOString())
+  })
+
+  it('skips a gap to the next window in the same year', () => {
+    const schedule = {
+      windows: [
+        { startDate: '03-01', endDate: '05-31', intervalDays: 14 },
+        { startDate: '09-01', endDate: '11-30', intervalDays: 26 },
+      ],
+    }
+
+    expect(nextFeedingWindowDate(schedule, new Date(2026, 5, 8, 12))?.toISOString())
+      .toBe(new Date(2026, 8, 1, 12).toISOString())
+  })
+
+  it('returns null for empty or overlapping windows', () => {
+    expect(nextFeedingWindowDate({ windows: [] }, new Date(2026, 11, 21, 12))).toBeNull()
+    expect(nextFeedingWindowDate({
+      windows: [
+        { startDate: '03-01', endDate: '06-30', intervalDays: 14 },
+        { startDate: '05-01', endDate: '08-31', intervalDays: 21 },
+      ],
+    }, new Date(2026, 11, 21, 12))).toBeNull()
   })
 })
