@@ -22,6 +22,7 @@ import { listBackupLocations } from './lib/backup'
 import { formatToday } from './lib/dates'
 import { hasSyncedJournal } from './lib/localJournal'
 import { isNativeMobilePlatform } from './lib/platform'
+import { syncReminderSchedule } from './lib/reminderSettings'
 
 function App() {
   const isNativeMobile = isNativeMobilePlatform()
@@ -105,6 +106,12 @@ function App() {
     })
     return () => { active = false }
   }, [gateOpen])
+
+  useEffect(() => {
+    // Reschedule after load, plant edits, watering actions and cloud reloads.
+    if (!isNativeMobile || loading) return
+    void syncReminderSchedule(rows)
+  }, [isNativeMobile, loading, rows])
 
   const backupLocationCount = useMemo(
     () => listBackupLocations(rows.map(({ plant }) => plant), locations).length,

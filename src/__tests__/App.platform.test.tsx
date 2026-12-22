@@ -13,6 +13,7 @@ const reminderMock = vi.hoisted(() => ({
   readReminderStatus: vi.fn(),
   requestReminderPermission: vi.fn(),
   setDailyReminderEnabled: vi.fn(),
+  syncReminderSchedule: vi.fn().mockResolvedValue(undefined),
 }))
 vi.mock('../lib/platform', () => ({ isNativeMobilePlatform: vi.fn() }))
 vi.mock('../hooks/usePlantJournal', () => ({ usePlantJournal: vi.fn() }))
@@ -23,6 +24,7 @@ vi.mock('../lib/reminderSettings', async (importOriginal) => {
     readReminderStatus: reminderMock.readReminderStatus,
     requestReminderPermission: reminderMock.requestReminderPermission,
     setDailyReminderEnabled: reminderMock.setDailyReminderEnabled,
+    syncReminderSchedule: reminderMock.syncReminderSchedule,
   }
 })
 
@@ -145,6 +147,8 @@ beforeEach(() => {
   reminderMock.readReminderStatus.mockReset()
   reminderMock.requestReminderPermission.mockReset()
   reminderMock.setDailyReminderEnabled.mockReset()
+  reminderMock.syncReminderSchedule.mockReset()
+  reminderMock.syncReminderSchedule.mockResolvedValue(undefined)
   reminderMock.readReminderStatus.mockResolvedValue({ enabled: false, permission: 'prompt' })
   reminderMock.requestReminderPermission.mockResolvedValue('prompt')
   reminderMock.setDailyReminderEnabled.mockResolvedValue(false)
@@ -392,16 +396,37 @@ describe('App platform shell', () => {
 
     reminderMock.requestReminderPermission.mockResolvedValue('granted')
     reminderMock.setDailyReminderEnabled.mockResolvedValue(true)
+    reminderMock.syncReminderSchedule.mockClear()
     fireEvent.click(toggle)
 
     await waitFor(() => expect(reminderMock.requestReminderPermission).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'))
     expect(reminderMock.setDailyReminderEnabled).toHaveBeenCalledWith(true)
+    expect(reminderMock.syncReminderSchedule).toHaveBeenCalledWith(journal.rows)
     expect(toggle.textContent).toContain('On')
 
+    reminderMock.syncReminderSchedule.mockClear()
     fireEvent.click(toggle)
     await waitFor(() => expect(reminderMock.setDailyReminderEnabled).toHaveBeenCalledWith(false))
     await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('false'))
+    expect(reminderMock.syncReminderSchedule).toHaveBeenCalledWith(journal.rows)
+  })
+
+  it('reschedules the watering reminder when the journal opens and changes', () => {
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    const { rerender } = render(<App />)
+
+    expect(reminderMock.syncReminderSchedule).toHaveBeenCalledWith(journal.rows)
+
+    reminderMock.syncReminderSchedule.mockClear()
+    journal.rows = [waterRow]
+    rerender(<App />)
+    expect(reminderMock.syncReminderSchedule).toHaveBeenCalledWith([waterRow])
+  })
+
+  it('does not schedule watering reminders on the web', () => {
+    render(<App />)
+    expect(reminderMock.syncReminderSchedule).not.toHaveBeenCalled()
   })
 
   it('leaves the reminder off and explains Android settings when notifications are denied', async () => {

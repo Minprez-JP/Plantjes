@@ -19,9 +19,10 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
 /**
- * Stores the opt-in daily watering reminder preference and requests Android 13+
- * notification permission only after the user turns the reminder on. The
- * preference never leaves the device and is kept separate from journal data.
+ * Stores the opt-in daily watering reminder preference and watering schedule,
+ * and requests Android 13+ notification permission only after the user turns
+ * the reminder on. Preferences and counts stay on the device; the web layer
+ * only sends local date keys and plant counts, never plant names or notes.
  */
 @CapacitorPlugin(
     name = "PlantjesReminder",
@@ -33,12 +34,13 @@ import com.getcapacitor.annotation.PermissionCallback;
     }
 )
 public class PlantjesReminderPlugin extends Plugin {
-    private static final String PREFS_NAME = "plantjes_reminders";
-    private static final String ENABLED_KEY = "daily_watering_enabled";
     private static final String REQUESTED_KEY = "notification_permission_requested";
 
     private SharedPreferences preferences() {
-        return getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        return getContext().getSharedPreferences(
+            PlantjesReminderReceiver.PREFS_NAME,
+            Context.MODE_PRIVATE
+        );
     }
 
     private boolean notificationsGranted() {
@@ -69,7 +71,7 @@ public class PlantjesReminderPlugin extends Plugin {
     @PluginMethod
     public void getStatus(PluginCall call) {
         JSObject result = new JSObject();
-        result.put("enabled", preferences().getBoolean(ENABLED_KEY, false));
+        result.put("enabled", preferences().getBoolean(PlantjesReminderReceiver.ENABLED_KEY, false));
         result.put("permission", permissionStatus());
         call.resolve(result);
     }
@@ -103,9 +105,43 @@ public class PlantjesReminderPlugin extends Plugin {
             return;
         }
         boolean enabled = requested && notificationsGranted();
-        preferences().edit().putBoolean(ENABLED_KEY, enabled).apply();
+        preferences().edit().putBoolean(PlantjesReminderReceiver.ENABLED_KEY, enabled).apply();
+        if (enabled) {
+            PlantjesReminderReceiver.scheduleNext(getContext());
+        } else {
+            PlantjesReminderReceiver.cancel(getContext());
+        }
         JSObject result = new JSObject();
         result.put("enabled", enabled);
         call.resolve(result);
+    }
+
+    /**
+     * Stores the upcoming local day -> watering count map and schedules the
+     * next noon alarm. Counts are computed by the shared care calendar helper
+     * so the notification matches the Care tab's Water sub-tab.
+     */
+    @PluginMethod
+    public void schedule(PluginCall call) {
+        JSObject days = call.getObject("days");
+        if (days == null) days = new JSObject();
+        preferences().edit()
+            .putString(PlantjesReminderReceiver.SCHEDULE_KEY, days.toString())
+            .apply();
+
+        boolean enabled = preferences().getBoolean(PlantjesReminderReceiver.ENABLED_KEY, false)
+            && notificationsGranted();
+        if (enabled) PlantjesReminderReceiver.scheduleNext(getContext());
+        else PlantjesReminderReceiver.cancel(getContext());
+
+        JSObject result = new JSObject();
+        result.put("scheduled", enabled);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void cancel(PluginCall call) {
+        PlantjesReminderReceiver.cancel(getContext());
+        call.resolve();
     }
 }

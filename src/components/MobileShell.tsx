@@ -31,6 +31,7 @@ import {
   reminderBlockedMessage,
   requestReminderPermission,
   setDailyReminderEnabled,
+  syncReminderSchedule,
   REMINDER_OFF,
   type ReminderStatus,
 } from '../lib/reminderSettings'
@@ -305,6 +306,7 @@ export function MobileShell({
 
           {screen === 'account' && (
             <MobileAccountScreen
+              rows={rows}
               plantCount={rows.length}
               onImport={onImport}
               onExport={onExport}
@@ -607,6 +609,7 @@ function MobileCareScreen({
 }
 
 interface MobileAccountScreenProps {
+  rows: PlantRow[]
   plantCount: number
   onImport: () => void
   onExport: () => void
@@ -625,7 +628,7 @@ interface MobileAccountScreenProps {
 }
 
 function MobileAccountScreen({
-  plantCount, onImport, onExport, cloudSession, cloudConfigured, cloudBusy, cloudError, cloudSync,
+  rows, plantCount, onImport, onExport, cloudSession, cloudConfigured, cloudBusy, cloudError, cloudSync,
   cloudPasswordChallenge, cloudNotice, onLogin, onCompleteNewPassword, onCancelPasswordChallenge, onChangePassword, onLogout,
 }: MobileAccountScreenProps) {
   const [resetOpen, setResetOpen] = useState(false)
@@ -666,6 +669,7 @@ function MobileAccountScreen({
     setReminderBusy(true)
     if (reminder.enabled) {
       const disabled = await setDailyReminderEnabled(false)
+      if (disabled) await syncReminderSchedule(rows)
       setReminder((current) => ({ ...current, enabled: disabled ? false : current.enabled }))
       setReminderNotice(disabled ? '' : 'Daily reminders could not be changed on this device.')
       setReminderBusy(false)
@@ -681,6 +685,7 @@ function MobileAccountScreen({
       return
     }
     const enabled = await setDailyReminderEnabled(true)
+    if (enabled) await syncReminderSchedule(rows)
     setReminder({ enabled, permission })
     setReminderNotice(enabled ? '' : 'Daily reminders could not be saved on this device.')
     setReminderBusy(false)

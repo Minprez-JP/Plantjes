@@ -1,4 +1,6 @@
 import { registerPlugin } from '@capacitor/core'
+import type { PlantRow } from '../types'
+import { projectCareCalendar } from './careCalendar'
 import { isNativeMobilePlatform } from './platform'
 
 export type ReminderPermission = 'granted' | 'prompt' | 'denied'
@@ -12,6 +14,8 @@ interface PlantjesReminderPlugin {
   getStatus(): Promise<ReminderStatus>
   requestPermission(): Promise<{ permission: ReminderPermission }>
   setEnabled(options: { enabled: boolean }): Promise<{ enabled: boolean }>
+  schedule(options: { days: Record<string, number> }): Promise<{ scheduled: boolean }>
+  cancel(): Promise<void>
 }
 
 const PlantjesReminder = registerPlugin<PlantjesReminderPlugin>('PlantjesReminder')
@@ -62,5 +66,46 @@ export async function setDailyReminderEnabled(enabled: boolean) {
     return result.enabled === true
   } catch {
     return false
+  }
+}
+
+/** Number of local days, including today, sent to the native alarm chain. */
+export const REMINDER_HORIZON_DAYS = 30
+
+/**
+ * Maps each upcoming local calendar day with at least one due or overdue
+ * watering task to its watering count. Uses `projectCareCalendar` so overdue
+ * plants count today and future tasks land on the same day as the Care tab's
+ * Water list and the Calendar tab.
+ */
+export function wateringReminderSchedule(rows: readonly PlantRow[], now = Date.now()) {
+  const today = new Date(now)
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + REMINDER_HORIZON_DAYS - 1)
+  const { days } = projectCareCalendar(rows, { start, end }, now)
+  const schedule: Record<string, number> = {}
+  for (const [day, totals] of days) {
+    if (totals.wateringCount > 0) schedule[day] = totals.wateringCount
+  }
+  return schedule
+}
+
+/**
+ * Recalculates the device-local watering reminder schedule for the native
+ * alarm chain. Runs on app open, plant changes, watering actions and settings
+ * changes; failures are swallowed so journal use never depends on reminders.
+ */
+export async function syncReminderSchedule(rows: readonly PlantRow[], now = Date.now()) {
+  if (!isNativeMobilePlatform()) return
+  try {
+    const status = await PlantjesReminder.getStatus()
+    const permission: ReminderPermission = status.permission ?? 'prompt'
+    if (!status.enabled || permission !== 'granted') {
+      await PlantjesReminder.cancel()
+      return
+    }
+    await PlantjesReminder.schedule({ days: wateringReminderSchedule(rows, now) })
+  } catch {
+    // Reminders are optional; never block journal actions on a native failure.
   }
 }

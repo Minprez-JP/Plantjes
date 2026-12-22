@@ -44,6 +44,10 @@
 
         </activity>
 
+        <receiver
+            android:name=".PlantjesReminderReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

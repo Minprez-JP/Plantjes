@@ -5,6 +5,8 @@ const pluginMock = vi.hoisted(() => ({
   getStatus: vi.fn(),
   requestPermission: vi.fn(),
   setEnabled: vi.fn(),
+  schedule: vi.fn(),
+  cancel: vi.fn(),
 }))
 const nativeMock = vi.hoisted(() => vi.fn())
 
@@ -13,17 +15,24 @@ vi.mock('@capacitor/core', () => ({
 }))
 vi.mock('../platform', () => ({ isNativeMobilePlatform: nativeMock }))
 
+import { toPlantRows } from '../plants'
 import {
+  REMINDER_HORIZON_DAYS,
   readReminderStatus,
   reminderBlockedMessage,
   requestReminderPermission,
   setDailyReminderEnabled,
+  syncReminderSchedule,
+  wateringReminderSchedule,
 } from '../reminderSettings'
+import { makePlant } from './helpers'
 
 beforeEach(() => {
   pluginMock.getStatus.mockReset()
   pluginMock.requestPermission.mockReset()
   pluginMock.setEnabled.mockReset()
+  pluginMock.schedule.mockReset()
+  pluginMock.cancel.mockReset()
   nativeMock.mockReset()
   nativeMock.mockReturnValue(true)
 })
@@ -91,5 +100,71 @@ describe('reminderSettings', () => {
   it('explains blocked notifications with the Android settings path', () => {
     expect(reminderBlockedMessage('denied')).toMatch(/Android Settings > Apps > Plantjes > Notifications/)
     expect(reminderBlockedMessage('prompt')).not.toMatch(/Android Settings/)
+  })
+})
+
+describe('watering reminder schedule', () => {
+  const now = new Date(2026, 5, 10, 12, 0, 0).getTime()
+  const daysAgo = (days: number) => new Date(now - days * 24 * 60 * 60 * 1000).toISOString()
+  const rows = toPlantRows([
+    makePlant({ id: 1, name: 'Aloe', lastWateredAt: daysAgo(7), waterEveryDays: 7 }),
+    makePlant({ id: 2, name: 'Basil', lastWateredAt: daysAgo(6), waterEveryDays: 7 }),
+    makePlant({ id: 3, name: 'Fern', lastWateredAt: daysAgo(10), waterEveryDays: 7 }),
+    makePlant({ id: 4, name: 'Cactus', lastWateredAt: daysAgo(20), waterEveryDays: 60 }),
+  ], now)
+
+  it('maps due and overdue watering tasks to local calendar days within the horizon', () => {
+    const schedule = wateringReminderSchedule(rows, now)
+
+    expect(schedule['2026-06-10']).toBe(2)
+    expect(schedule['2026-06-11']).toBe(1)
+    expect(Object.keys(schedule)).toHaveLength(2)
+    expect(schedule['2026-06-12']).toBeUndefined()
+    expect(REMINDER_HORIZON_DAYS).toBe(30)
+  })
+
+  it('omits plants that fall outside the reminder horizon', () => {
+    const farRows = toPlantRows([
+      makePlant({ id: 9, lastWateredAt: daysAgo(1), waterEveryDays: 60 }),
+    ], now)
+
+    expect(wateringReminderSchedule(farRows, now)).toEqual({})
+  })
+
+  it('schedules the native alarm chain only when enabled and permitted', async () => {
+    pluginMock.getStatus.mockResolvedValue({ enabled: true, permission: 'granted' })
+    pluginMock.schedule.mockResolvedValue({ scheduled: true })
+
+    await syncReminderSchedule(rows, now)
+
+    expect(pluginMock.schedule).toHaveBeenCalledWith({
+      days: { '2026-06-10': 2, '2026-06-11': 1 },
+    })
+    expect(pluginMock.cancel).not.toHaveBeenCalled()
+  })
+
+  it('cancels the native alarm when disabled, denied, or on the web', async () => {
+    pluginMock.getStatus.mockResolvedValue({ enabled: false, permission: 'granted' })
+    await syncReminderSchedule(rows, now)
+    expect(pluginMock.cancel).toHaveBeenCalledTimes(1)
+    expect(pluginMock.schedule).not.toHaveBeenCalled()
+
+    pluginMock.getStatus.mockResolvedValue({ enabled: true, permission: 'denied' })
+    await syncReminderSchedule(rows, now)
+    expect(pluginMock.cancel).toHaveBeenCalledTimes(2)
+
+    nativeMock.mockReturnValue(false)
+    await syncReminderSchedule(rows, now)
+    expect(pluginMock.getStatus).toHaveBeenCalledTimes(2)
+    expect(pluginMock.cancel).toHaveBeenCalledTimes(2)
+  })
+
+  it('swallows native failures so journal actions are never blocked', async () => {
+    pluginMock.getStatus.mockRejectedValue(new Error('bridge unavailable'))
+    await expect(syncReminderSchedule(rows, now)).resolves.toBeUndefined()
+
+    pluginMock.getStatus.mockResolvedValue({ enabled: true, permission: 'granted' })
+    pluginMock.schedule.mockRejectedValue(new Error('alarm unavailable'))
+    await expect(syncReminderSchedule(rows, now)).resolves.toBeUndefined()
   })
 })
