@@ -746,6 +746,29 @@ describe('mobile Calendar tab', () => {
     expect(window.location.hash).toBe('#/collection')
   })
 
+  it('shows the same care schedule in the desktop sidebar', () => {
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(false)
+    render(<App />)
+
+    expect(screen.queryByRole('navigation', { name: /main navigation/i })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Care schedule' })).toBeTruthy()
+    expect(screen.getByText('3 plants need watering')).toBeTruthy()
+    expect(screen.getByText('1 plant needs feeding')).toBeTruthy()
+
+    // The desktop due lists carry the same today counts as the Calendar totals.
+    const wateringList = screen.getByRole('heading', { name: /watering list/i }).closest('section')
+    const feedingList = screen.getByRole('heading', { name: /feeding list/i }).closest('section')
+    expect(wateringList?.querySelector('.count-pill')?.textContent).toBe('2')
+    expect(feedingList?.querySelector('.count-pill')?.textContent).toBe('1')
+
+    fireEvent.click(todayCell())
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: /kitchen/i }).textContent)
+      .toContain('1 to water, 1 to feed')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Mark Aloe as watered' }))
+    expect(journal.waterPlant).toHaveBeenCalledWith(initialRows[0].plant)
+  })
+
   it('offers room watering from today and restores the Calendar hash', () => {
     window.location.hash = '#/calendar'
     const { unmount } = render(<App />)

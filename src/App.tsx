@@ -278,8 +278,10 @@ function App() {
           <CareSidebar
             dueRows={dueRows}
             dueFeedRows={dueFeedRows}
+            allRows={rows}
             feedingTrackedCount={feedingTrackedCount}
             onWater={waterPlant}
+            onWaterMany={waterPlants}
             onFertilize={fertilizePlant}
           />
         </div>

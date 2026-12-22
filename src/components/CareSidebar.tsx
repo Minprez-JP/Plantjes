@@ -2,20 +2,25 @@ import { Check, Droplets, Leaf, Sun } from 'lucide-react'
 import type { Plant } from '../db'
 import { DUE_LIST_LIMIT } from '../lib/constants'
 import type { PlantRow } from '../types'
+import { CareScheduleCalendar } from './CareScheduleCalendar'
 
 interface CareSidebarProps {
   dueRows: PlantRow[]
   dueFeedRows: PlantRow[]
+  allRows: PlantRow[]
   feedingTrackedCount: number
   onWater: (plant: Plant) => void
+  onWaterMany: (plants: readonly Plant[]) => Promise<boolean>
   onFertilize: (plant: Plant) => void
 }
 
 export function CareSidebar({
   dueRows,
   dueFeedRows,
+  allRows,
   feedingTrackedCount,
   onWater,
+  onWaterMany,
   onFertilize,
 }: CareSidebarProps) {
   const visibleRows = dueRows.slice(0, DUE_LIST_LIMIT)
@@ -109,6 +114,13 @@ export function CareSidebar({
           </div>
         </div>
       </section>
+
+      <CareScheduleCalendar
+        rows={allRows}
+        onWater={onWater}
+        onWaterMany={onWaterMany}
+        onFertilize={onFertilize}
+      />
 
       <p className="privacy-note"><span className="privacy-lock">●</span> Local-first by default. Cloud sync is optional.</p>
     </aside>
