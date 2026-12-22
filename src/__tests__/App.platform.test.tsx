@@ -138,9 +138,14 @@ afterEach(() => {
   window.history.replaceState(null, '', '/')
 })
 
-function openWaterTab() {
+function openCareTab(tab: 'water' | 'feed') {
   const nav = screen.getByRole('navigation', { name: /main navigation/i })
-  fireEvent.click(within(nav).getByRole('button', { name: /water/i }))
+  fireEvent.click(within(nav).getByRole('button', { name: /care/i }))
+  fireEvent.click(screen.getByRole('tab', { name: new RegExp(`^${tab}`, 'i') }))
+}
+
+function openWaterTab() {
+  openCareTab('water')
   return screen.getByRole('button', { name: 'Water a room' })
 }
 
@@ -163,7 +168,7 @@ describe('App platform shell', () => {
     expect(screen.getByText('Saved on this device')).toBeTruthy()
   })
 
-  it('shows the native navigation and only water-due plants on the water screen', () => {
+  it('shows one Care nav item and only water-due plants on its Water sub-tab', () => {
     vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
     render(<App />)
 
@@ -171,23 +176,61 @@ describe('App platform shell', () => {
     expect(screen.queryByRole('button', { name: /water all/i })).toBeNull()
 
     const nav = screen.getByRole('navigation', { name: /main navigation/i })
-    fireEvent.click(within(nav).getByRole('button', { name: /water/i }))
+    expect(within(nav).getAllByRole('button')).toHaveLength(3)
+    expect(within(nav).queryByRole('button', { name: /^water$/i })).toBeNull()
+    expect(within(nav).queryByRole('button', { name: /^feed$/i })).toBeNull()
 
+    fireEvent.click(within(nav).getByRole('button', { name: /care/i }))
+
+    expect(window.location.hash).toBe('#/care/water')
     expect(screen.getByRole('heading', { name: /water list/i })).toBeTruthy()
     expect(screen.getByText('Monstera')).toBeTruthy()
     expect(screen.queryByText('Ficus')).toBeNull()
+    expect(within(nav).getByRole('button', { name: /care/i }).getAttribute('aria-current')).toBe('page')
   })
 
-  it('shows only feeding-due plants on the feed screen', () => {
+  it('shows only feeding-due plants on the Care Feed sub-tab', () => {
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    render(<App />)
+
+    openCareTab('feed')
+
+    expect(window.location.hash).toBe('#/care/feed')
+    expect(screen.getByRole('heading', { name: /feed list/i })).toBeTruthy()
+    expect(screen.getByText('Ficus')).toBeTruthy()
+    expect(screen.queryByText('Monstera')).toBeNull()
+  })
+
+  it('moves selection and focus between Care sub-tabs with arrow keys', () => {
     vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
     render(<App />)
 
     const nav = screen.getByRole('navigation', { name: /main navigation/i })
-    fireEvent.click(within(nav).getByRole('button', { name: /feed/i }))
+    fireEvent.click(within(nav).getByRole('button', { name: /care/i }))
+    const waterTab = screen.getByRole('tab', { name: /^water/i })
+    const feedTab = screen.getByRole('tab', { name: /^feed/i })
+    waterTab.focus()
 
+    fireEvent.keyDown(waterTab, { key: 'ArrowRight' })
+
+    expect(feedTab.getAttribute('aria-selected')).toBe('true')
+    expect(feedTab.getAttribute('tabIndex')).toBe('0')
+    expect(waterTab.getAttribute('tabIndex')).toBe('-1')
+    expect(document.activeElement).toBe(feedTab)
     expect(screen.getByRole('heading', { name: /feed list/i })).toBeTruthy()
-    expect(screen.getByText('Ficus')).toBeTruthy()
-    expect(screen.queryByText('Monstera')).toBeNull()
+
+    fireEvent.keyDown(feedTab, { key: 'ArrowLeft' })
+    expect(waterTab.getAttribute('aria-selected')).toBe('true')
+    expect(document.activeElement).toBe(waterTab)
+  })
+
+  it('shows the combined due count on the Care nav item', () => {
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    render(<App />)
+
+    const nav = screen.getByRole('navigation', { name: /main navigation/i })
+    const careButton = within(nav).getByRole('button', { name: /care/i })
+    expect(careButton.textContent).toContain('2')
   })
 
   it('keeps catalogue filtering on the mobile collection screen', () => {
@@ -323,14 +366,29 @@ describe('App platform shell', () => {
     expect(screen.queryByRole('heading', { name: /your plant journal/i })).toBeNull()
   })
 
-  it('restores the selected screen from the hash', () => {
+  it('restores the selected screen and Care sub-tab from the hash', () => {
     vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
-    window.location.hash = '#/feed'
+    window.location.hash = '#/care/feed'
     render(<App />)
 
     expect(screen.getByRole('heading', { name: /feed list/i })).toBeTruthy()
     const nav = screen.getByRole('navigation', { name: /main navigation/i })
-    expect(within(nav).getByRole('button', { name: /feed/i }).getAttribute('aria-current')).toBe('page')
+    expect(within(nav).getByRole('button', { name: /care/i }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it('maps legacy water and feed hashes onto the Care sub-tabs', () => {
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    window.location.hash = '#/feed'
+    const { unmount } = render(<App />)
+
+    expect(screen.getByRole('heading', { name: /feed list/i })).toBeTruthy()
+    expect(window.location.hash).toBe('#/care/feed')
+    unmount()
+
+    window.location.hash = '#/water'
+    render(<App />)
+    expect(screen.getByRole('heading', { name: /water list/i })).toBeTruthy()
+    expect(window.location.hash).toBe('#/care/water')
   })
 
   it('consumes the Android back event to return from a care screen', () => {
@@ -338,7 +396,7 @@ describe('App platform shell', () => {
     render(<App />)
 
     const nav = screen.getByRole('navigation', { name: /main navigation/i })
-    fireEvent.click(within(nav).getByRole('button', { name: /water/i }))
+    fireEvent.click(within(nav).getByRole('button', { name: /care/i }))
     expect(screen.getByRole('heading', { name: /water list/i })).toBeTruthy()
 
     const backEvent = new CustomEvent('plantjes:back', { cancelable: true })
@@ -390,14 +448,14 @@ describe('App platform shell', () => {
   it('closes a dialog before leaving a care screen on Android back', () => {
     journal.importOpen = true
     vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
-    window.location.hash = '#/water'
+    window.location.hash = '#/care/water'
     render(<App />)
 
     const backEvent = new CustomEvent('plantjes:back', { cancelable: true })
     fireEvent(window, backEvent)
 
     expect(journal.closeImport).toHaveBeenCalledTimes(1)
-    expect(window.location.hash).toBe('#/water')
+    expect(window.location.hash).toBe('#/care/water')
     expect(screen.getByRole('heading', { name: /water list/i })).toBeTruthy()
   })
 
@@ -489,7 +547,7 @@ describe('App platform shell', () => {
 
     expect(backEvent.defaultPrevented).toBe(true)
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(window.location.hash).toBe('#/water')
+    expect(window.location.hash).toBe('#/care/water')
     expect(journal.waterPlants).not.toHaveBeenCalled()
   })
 

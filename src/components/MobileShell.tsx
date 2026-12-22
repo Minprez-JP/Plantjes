@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import {
   Check,
   Download,
@@ -10,6 +18,7 @@ import {
   PlantPot,
   Plus,
   RefreshCw,
+  Sprout,
   Upload,
   UserRound,
   X,
@@ -25,18 +34,27 @@ import { CollectionSection } from './CollectionSection'
 import { FilterSelect } from './FilterSelect'
 import { NewPasswordDialog } from './NewPasswordDialog'
 
-const MOBILE_SCREENS = ['collection', 'water', 'feed', 'account'] as const
+const MOBILE_SCREENS = ['collection', 'care', 'account'] as const
 export type MobileScreen = (typeof MOBILE_SCREENS)[number]
+
+const CARE_TABS = ['water', 'feed'] as const
+type CareTab = (typeof CARE_TABS)[number]
 
 const SCREEN_TITLES: Record<MobileScreen, string> = {
   collection: 'Collection',
+  care: 'Care',
+  account: 'Account',
+}
+
+const CARE_TAB_LABELS: Record<CareTab, string> = {
   water: 'Water',
   feed: 'Feed',
-  account: 'Account',
 }
 
 interface MobileHashState {
   screen: MobileScreen
+  careTab?: CareTab
+  legacy?: boolean
 }
 
 /**
@@ -48,14 +66,24 @@ function readMobileHash(hash: string): MobileHashState | null {
   const raw = hash.replace(/^#\/?/, '')
   if (!raw) return null
 
-  const [screen] = raw.split('/')
+  const [screen, subTab] = raw.split('/')
+  if (screen === 'water' || screen === 'feed') {
+    return { screen: 'care', careTab: screen, legacy: true }
+  }
   if (!(MOBILE_SCREENS as readonly string[]).includes(screen)) return null
 
+  if (screen === 'care') {
+    return { screen, careTab: subTab === 'feed' ? 'feed' : 'water', legacy: subTab !== 'feed' && subTab !== 'water' }
+  }
   return { screen: screen as MobileScreen }
 }
 
-function writeMobileHash(screen: MobileScreen, mode: 'push' | 'replace') {
-  const next = `#/${screen}`
+function writeMobileHash(
+  screen: MobileScreen,
+  mode: 'push' | 'replace',
+  careTab: CareTab = 'water',
+) {
+  const next = screen === 'care' ? `#/care/${careTab}` : `#/${screen}`
   if (window.location.hash === next) return
 
   if (mode === 'push') window.location.hash = next
@@ -131,22 +159,44 @@ export function MobileShell({
   children,
 }: MobileShellProps) {
   const [screen, setScreen] = useState<MobileScreen>('collection')
+  const [careTab, setCareTab] = useState<CareTab>('water')
   const [expandedPlantId, setExpandedPlantId] = useState<number | undefined>()
 
-  const selectScreen = useCallback((next: MobileScreen, mode: 'push' | 'replace' = 'push') => {
-    writeMobileHash(next, mode)
+  const selectScreen = useCallback((
+    next: MobileScreen,
+    mode: 'push' | 'replace' = 'push',
+    nextCareTab?: CareTab,
+  ) => {
+    const tab = nextCareTab ?? careTab
+    writeMobileHash(next, mode, tab)
     setScreen(next)
+    if (next === 'care') setCareTab(tab)
     if (next !== 'collection') setExpandedPlantId(undefined)
+  }, [careTab])
+
+  const selectCareTab = useCallback((next: CareTab) => {
+    setCareTab(next)
+    writeMobileHash('care', 'replace', next)
   }, [])
 
   useEffect(() => {
     const restored = readMobileHash(window.location.hash)
-    if (restored) setScreen(restored.screen)
-    else writeMobileHash('collection', 'replace')
+    if (restored) {
+      setScreen(restored.screen)
+      if (restored.careTab) setCareTab(restored.careTab)
+      if (restored.legacy || restored.screen === 'care' && !restored.careTab) {
+        writeMobileHash(restored.screen, 'replace', restored.careTab)
+      }
+    } else {
+      writeMobileHash('collection', 'replace')
+    }
 
     const syncFromHash = () => {
       const next = readMobileHash(window.location.hash)
-      if (next) setScreen(next.screen)
+      if (next) {
+        setScreen(next.screen)
+        if (next.careTab) setCareTab(next.careTab)
+      }
     }
 
     window.addEventListener('hashchange', syncFromHash)
@@ -182,8 +232,7 @@ export function MobileShell({
 
   const navItems = [
     { id: 'collection', label: 'Collection', icon: LayoutGrid, count: rows.length },
-    { id: 'water', label: 'Water', icon: Droplets, count: dueRows.length },
-    { id: 'feed', label: 'Feed', icon: Leaf, count: dueFeedRows.length },
+    { id: 'care', label: 'Care', icon: Sprout, count: dueRows.length + dueFeedRows.length },
     { id: 'account', label: 'Account', icon: UserRound, count: undefined },
   ] as const
 
@@ -220,23 +269,18 @@ export function MobileShell({
             />
           )}
 
-          {screen === 'water' && (
-            <MobileWaterScreen
-              rows={dueRows}
+          {screen === 'care' && (
+            <MobileCareTab
+              careTab={careTab}
+              onCareTabChange={selectCareTab}
+              dueRows={dueRows}
+              dueFeedRows={dueFeedRows}
               allRows={rows}
               loading={loading}
-              onAction={onWater}
-              onWaterMany={onWaterMany}
-            />
-          )}
-
-          {screen === 'feed' && (
-            <MobileCareScreen
-              variant="feed"
-              rows={dueFeedRows}
-              loading={loading}
               feedingTrackedCount={feedingTrackedCount}
-              onAction={onFertilize}
+              onWater={onWater}
+              onWaterMany={onWaterMany}
+              onFertilize={onFertilize}
             />
           )}
 
@@ -567,6 +611,105 @@ function MobileRoomWaterDialog({
         )}
       </section>
     </div>
+  )
+}
+
+interface MobileCareTabProps {
+  careTab: CareTab
+  onCareTabChange: (tab: CareTab) => void
+  dueRows: PlantRow[]
+  dueFeedRows: PlantRow[]
+  allRows: PlantRow[]
+  loading: boolean
+  feedingTrackedCount: number
+  onWater: (plant: Plant) => void
+  onWaterMany: (plants: readonly Plant[]) => Promise<boolean>
+  onFertilize: (plant: Plant) => void
+}
+
+function MobileCareTab({
+  careTab,
+  onCareTabChange,
+  dueRows,
+  dueFeedRows,
+  allRows,
+  loading,
+  feedingTrackedCount,
+  onWater,
+  onWaterMany,
+  onFertilize,
+}: MobileCareTabProps) {
+  const tabRefs = useRef<Record<CareTab, HTMLButtonElement | null>>({ water: null, feed: null })
+  const counts: Record<CareTab, number> = { water: dueRows.length, feed: dueFeedRows.length }
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let nextIndex: number
+    switch (event.key) {
+      case 'ArrowRight':
+        nextIndex = (index + 1) % CARE_TABS.length
+        break
+      case 'ArrowLeft':
+        nextIndex = (index - 1 + CARE_TABS.length) % CARE_TABS.length
+        break
+      case 'Home':
+        nextIndex = 0
+        break
+      case 'End':
+        nextIndex = CARE_TABS.length - 1
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    const nextTab = CARE_TABS[nextIndex]
+    onCareTabChange(nextTab)
+    tabRefs.current[nextTab]?.focus()
+  }
+
+  return (
+    <section className="mobile-care-tab">
+      <div className="mobile-care-tabs" role="tablist" aria-label="Care lists">
+        {CARE_TABS.map((tab, index) => (
+          <button
+            key={tab}
+            ref={(node) => { tabRefs.current[tab] = node }}
+            type="button"
+            role="tab"
+            id={`mobile-care-tab-${tab}`}
+            aria-selected={careTab === tab}
+            aria-controls="mobile-care-panel"
+            aria-label={`${CARE_TAB_LABELS[tab]} (${counts[tab]} due)`}
+            tabIndex={careTab === tab ? 0 : -1}
+            className={careTab === tab ? 'mobile-care-tab-button is-active' : 'mobile-care-tab-button'}
+            onClick={() => onCareTabChange(tab)}
+            onKeyDown={(event) => handleTabKeyDown(event, index)}
+          >
+            <span>{CARE_TAB_LABELS[tab]}</span>
+            <span className="mobile-care-tab-count" aria-hidden="true">{counts[tab]}</span>
+          </button>
+        ))}
+      </div>
+
+      <div id="mobile-care-panel" role="tabpanel" aria-labelledby={`mobile-care-tab-${careTab}`}>
+        {careTab === 'water' ? (
+          <MobileWaterScreen
+            rows={dueRows}
+            allRows={allRows}
+            loading={loading}
+            onAction={onWater}
+            onWaterMany={onWaterMany}
+          />
+        ) : (
+          <MobileCareScreen
+            variant="feed"
+            rows={dueFeedRows}
+            loading={loading}
+            feedingTrackedCount={feedingTrackedCount}
+            onAction={onFertilize}
+          />
+        )}
+      </div>
+    </section>
   )
 }
 

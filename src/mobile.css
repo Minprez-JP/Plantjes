@@ -556,6 +556,57 @@
   font-size: var(--text-md);
 }
 
+/* Care tabs: one Care screen holds the watering and feeding lists. */
+.mobile-care-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+  padding: var(--space-1);
+  background: var(--green-tint);
+  border: 1px solid var(--green-soft);
+  border-radius: var(--radius-round);
+}
+
+.mobile-care-tab-button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-round);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.mobile-care-tab-button.is-active {
+  color: var(--green-dark);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-card);
+}
+
+.mobile-care-tab-count {
+  min-width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0 var(--space-1);
+  color: var(--text-muted);
+  background: var(--green-soft);
+  border-radius: var(--radius-round);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+}
+
+.mobile-care-tab-button.is-active .mobile-care-tab-count {
+  color: var(--on-accent);
+  background: var(--green);
+}
+
 /* Care screens: a scannable task list with full-width confirmation targets. */
 .mobile-screen-heading {
   margin-bottom: var(--space-5);
