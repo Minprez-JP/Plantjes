@@ -172,6 +172,7 @@ function App() {
           plant={schedulePlant}
           type={scheduleType}
           error={scheduleError}
+          onTypeChange={(nextType) => openSchedule(schedulePlant, nextType)}
           onClose={closeSchedule}
           onSave={saveSchedule}
         />

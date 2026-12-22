@@ -8,7 +8,6 @@ import {
   ENVIRONMENTS,
   FERTILIZER_TYPE_OPTIONS,
   LIGHT_OPTIONS,
-  MAX_FEEDING_DAYS,
   MAX_IMAGE_BYTES,
   MAX_PLANT_HEIGHT_CM,
   MAX_TEMPERATURE_C,
@@ -29,7 +28,6 @@ export const EMPTY_PLANT_FORM: PlantFormValues = {
   light: LIGHT_OPTIONS[0],
   waterEveryDays: DEFAULT_WATERING_DAYS,
   fertilizerType: undefined,
-  fertilizeEveryDays: undefined,
   draftSensitive: false,
   edibility: '',
   toxicity: '',
@@ -47,8 +45,6 @@ const TEMPERATURE_ERROR =
   `Temperature must be a whole number from ${MIN_TEMPERATURE_C} to ${MAX_TEMPERATURE_C} °C, with the minimum no higher than the maximum.`
 const HUMIDITY_ERROR =
   'Humidity must be a whole number from 0 to 100, with the minimum no higher than the maximum.'
-const FEEDING_INTERVAL_ERROR =
-  `Feeding interval must be a whole number from 1 to ${MAX_FEEDING_DAYS} days, or left blank to disable feeding.`
 const WATERING_INTERVAL_ERROR =
   `Watering interval must be a whole number from 1 to ${MAX_WATERING_DAYS} days.`
 const IMAGE_SIZE_ERROR = `Photos must be ${Math.round(MAX_IMAGE_BYTES / (1024 * 1024))} MB or smaller.`
@@ -214,7 +210,6 @@ export function parsePlantForm(
   const maxTemperature = optionalNumber(data.get('maxTemperature'))
   const minHumidity = optionalNumber(data.get('minHumidity'))
   const maxHumidity = optionalNumber(data.get('maxHumidity'))
-  const fertilizeEveryDays = optionalNumber(data.get('fertilizeEveryDays'))
   const expectedHeightCm = optionalNumber(data.get('expectedHeightCm'))
   const heightAfterPruningCm = optionalNumber(data.get('heightAfterPruningCm'))
 
@@ -228,10 +223,6 @@ export function parsePlantForm(
 
   if (waterEveryDays === undefined || isOutOfRange(waterEveryDays, 1, MAX_WATERING_DAYS)) {
     return fail(WATERING_INTERVAL_ERROR, 'main', 'waterEveryDays')
-  }
-
-  if (isOutOfRange(fertilizeEveryDays, 1, MAX_FEEDING_DAYS)) {
-    return fail(FEEDING_INTERVAL_ERROR, 'main', 'fertilizeEveryDays')
   }
 
   if (minTemperature !== undefined && !Number.isInteger(minTemperature)) {
@@ -267,6 +258,8 @@ export function parsePlantForm(
     return fail(HEIGHT_ERROR, 'care', 'heightAfterPruningCm')
   }
 
+  // Feeding intervals belong to the schedule dialog, so a stray form value
+  // cannot start, stop, or reset a feeding schedule here.
   const values: PlantFormValues = {
     name,
     species: String(data.get('species') ?? '').trim(),
@@ -274,10 +267,7 @@ export function parsePlantForm(
     location: location?.name ?? '',
     light: readOption(data.get('light'), LIGHT_OPTIONS, LIGHT_OPTIONS[0]),
     waterEveryDays,
-    fertilizerType: fertilizeEveryDays === undefined
-      ? undefined
-      : readOptionalOption(data.get('fertilizerType'), FERTILIZER_TYPE_OPTIONS),
-    fertilizeEveryDays,
+    fertilizerType: readOptionalOption(data.get('fertilizerType'), FERTILIZER_TYPE_OPTIONS),
     minTemperature,
     maxTemperature,
     draftSensitive: environment === 'Indoor' && data.get('draftSensitive') === 'on',

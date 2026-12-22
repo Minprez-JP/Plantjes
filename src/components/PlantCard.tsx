@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import {
+  CalendarDays,
   Droplets,
   Earth,
   FlaskConical,
@@ -22,7 +23,7 @@ import type { Plant } from '../db'
 import { useObjectUrl } from '../hooks/useObjectUrl'
 import { FALLBACK_PLANT_IMAGE } from '../lib/constants'
 import {
-  formatResolvedCareDetail,
+  formatResolvedInterval,
   resolveFeedingInterval,
   resolveWateringInterval,
 } from '../lib/careSchedule'
@@ -74,12 +75,10 @@ export const PlantCard = memo(function PlantCard({
   const evaluatedAt = new Date(now)
   const watering = resolveWateringInterval(plant, evaluatedAt)
   const feeding = resolveFeedingInterval(plant, evaluatedAt)
-  const hasWateringWindows = (plant.wateringSchedule?.windows?.length ?? 0) > 0
-  const hasFeedingWindows = (plant.feedingSchedule?.windows?.length ?? 0) > 0
-  const wateringLabel = formatResolvedCareDetail(watering)
-  const feedingLabel = formatResolvedCareDetail(feeding)
-  const wateringScheduleLabel = `${hasWateringWindows ? 'Edit' : 'Add'} watering schedule for ${plant.name}`
-  const feedingScheduleLabel = `${hasFeedingWindows ? 'Edit' : 'Add'} feeding schedule for ${plant.name}`
+  const feedingTracked = feeding !== null || (plant.feedingSchedule?.windows?.length ?? 0) > 0
+  const wateringLabel = formatResolvedInterval(watering)
+  const feedingLabel = formatResolvedInterval(feeding)
+  const scheduleLabel = `Edit care schedules for ${plant.name}`
   const feedDue = fertilizerDaysLeft !== null && fertilizerDaysLeft <= 0
   const safePhotoUrl = storedImageUrl.startsWith('blob:') ? storedImageUrl : FALLBACK_PLANT_IMAGE
   const plantPhoto = (
@@ -112,22 +111,12 @@ export const PlantCard = memo(function PlantCard({
         <button
           type="button"
           className="schedule-action"
-          title={wateringScheduleLabel}
-          aria-label={wateringScheduleLabel}
+          title={scheduleLabel}
+          aria-label={scheduleLabel}
           aria-haspopup="dialog"
           onClick={() => onEditSchedule(plant, 'watering')}
         >
-          <Droplets size={14} aria-hidden />
-        </button>
-        <button
-          type="button"
-          className="schedule-action"
-          title={feedingScheduleLabel}
-          aria-label={feedingScheduleLabel}
-          aria-haspopup="dialog"
-          onClick={() => onEditSchedule(plant, 'feeding')}
-        >
-          <Leaf size={14} aria-hidden />
+          <CalendarDays size={14} aria-hidden />
         </button>
         <button title={`Edit ${plant.name}`} aria-label={`Edit ${plant.name}`} onClick={() => onEdit(plant)}>
           <Pencil size={14} />
@@ -203,10 +192,10 @@ export const PlantCard = memo(function PlantCard({
           </span>
         </div>
 
-        <div className={feeding === null && !hasFeedingWindows ? 'plant-facts' : 'plant-facts plant-facts-with-feeding'}>
+        <div className={feedingTracked ? 'plant-facts plant-facts-with-feeding' : 'plant-facts'}>
           <div><Droplets size={15} /><span><small>WATER</small><strong>{wateringLabel}</strong></span></div>
           <div><Sun size={15} /><span><small>LIGHT</small><strong>{plant.light}</strong></span></div>
-          {(feeding !== null || hasFeedingWindows) && (
+          {feedingTracked && (
             <div className="plant-fact-feeding">
               <Leaf size={15} />
               <span>

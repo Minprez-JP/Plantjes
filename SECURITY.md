@@ -101,7 +101,7 @@ Defined in `src/lib/constants.ts` and enforced in `src/lib/plantForm.ts`:
 | Notes | 2,000 characters |
 | Photo upload | 15 MB, JPEG/PNG/WebP/AVIF/BMP/GIF only |
 | Watering interval | 1–365 days |
-| Feeding interval | 1–365 days when enabled; blank disables the schedule and clears the type/timestamp |
+| Feeding interval | 1–365 days in the schedule editor; an empty window list disables tracking without clearing the fertilizer type |
 | Fertilizer type | Optional select restricted to `Liquid feed`, `Water-soluble powder`, `Slow-release granules`, `Fertilizer spikes`, and `Organic feed` with a `Not set` option |
 | Humidity | Whole numbers, 0–100, minimum ≤ maximum |
 | Temperature | Whole numbers from -100 to 100 °C, minimum ≤ maximum |

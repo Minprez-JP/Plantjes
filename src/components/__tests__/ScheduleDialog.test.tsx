@@ -14,16 +14,18 @@ function renderDialog(
   onSave = vi.fn<(schedule: CareSchedule) => Promise<void>>().mockResolvedValue(undefined),
 ) {
   const onClose = vi.fn()
+  const onTypeChange = vi.fn()
   render(
     <ScheduleDialog
       plant={makePlant(overrides)}
       type={type}
       error=""
+      onTypeChange={onTypeChange}
       onClose={onClose}
       onSave={onSave}
     />,
   )
-  return { onClose, onSave }
+  return { onClose, onTypeChange, onSave }
 }
 
 function monthTrigger(index: number) {
@@ -40,6 +42,22 @@ function chooseMonths(index: number, start: string, end: string) {
 }
 
 describe('ScheduleDialog', () => {
+  it('switches between the watering and feeding tabs', () => {
+    const { onTypeChange } = renderDialog()
+
+    const wateringTab = screen.getByRole('tab', { name: 'Watering' })
+    const feedingTab = screen.getByRole('tab', { name: 'Feeding' })
+    expect(wateringTab.getAttribute('aria-selected')).toBe('true')
+    expect(feedingTab.getAttribute('aria-selected')).toBe('false')
+
+    fireEvent.click(feedingTab)
+    expect(onTypeChange).toHaveBeenCalledWith('feeding')
+
+    feedingTab.focus()
+    fireEvent.keyDown(feedingTab, { key: 'ArrowLeft' })
+    expect(onTypeChange).toHaveBeenLastCalledWith('watering')
+  })
+
   it('edits a watering override and adds another month range', async () => {
     const { onSave } = renderDialog({
       wateringSchedule: {

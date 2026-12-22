@@ -40,6 +40,7 @@ export type PlantFormValues = Omit<
   | 'notes'
   | 'wateringSchedule'
   | 'feedingSchedule'
+  | 'fertilizeEveryDays'
 >
 
 /** Optional pruning and soil fields, editable from the care shortcut dialog. */

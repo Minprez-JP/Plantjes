@@ -27,13 +27,11 @@ import type { Plant, PlantEnvironment, PlantLocation } from '../db'
 import { useObjectUrl } from '../hooks/useObjectUrl'
 import { pickPlantPhoto, type ImagePickFailureReason } from '../lib/imagePicker'
 import {
-  DEFAULT_FEEDING_DAYS,
   EDIBILITY_OPTIONS,
   ENVIRONMENTS,
   FALLBACK_PLANT_IMAGE,
   FERTILIZER_TYPE_OPTIONS,
   LIGHT_OPTIONS,
-  MAX_FEEDING_DAYS,
   MAX_IMAGE_BYTES,
   MAX_PLANT_HEIGHT_CM,
   MAX_WATERING_DAYS,
@@ -80,7 +78,6 @@ function toFormValues(plant: Plant | null): PlantFormValues {
     light: plant.light,
     waterEveryDays: plant.waterEveryDays,
     fertilizerType: plant.fertilizerType,
-    fertilizeEveryDays: plant.fertilizeEveryDays,
     minTemperature: plant.minTemperature,
     maxTemperature: plant.maxTemperature,
     draftSensitive: plant.draftSensitive,
@@ -143,9 +140,6 @@ export function PlantDialog({
   const [locationError, setLocationError] = useState('')
   const [savingLocation, setSavingLocation] = useState(false)
   const [draftSensitive, setDraftSensitive] = useState(Boolean(values.draftSensitive))
-  const [feedInterval, setFeedInterval] = useState(
-    values.fertilizeEveryDays === undefined ? '' : String(values.fertilizeEveryDays),
-  )
   const [imageFile, setImageFile] = useState<File | undefined>()
   const [removeImage, setRemoveImage] = useState(false)
   const canPickNativeImage = isNativeMobilePlatform()
@@ -174,7 +168,6 @@ export function PlantDialog({
     // False positive (see issue #24 and the SECURITY_TESTING.md suppression log): React escapes JSX attributes and useObjectUrl only returns opaque same-origin blob: URLs, which image sources cannot execute. Review by 2027-02-18.
     <img src={photoUrl || FALLBACK_PLANT_IMAGE} alt={photoUrl ? `Photo of ${values.name.trim() || 'this plant'}` : ''} />
   )
-  const feedingEnabled = feedInterval.trim() !== ''
   const message = validationError?.error || error
   const messageTab = validationError
     ? FORM_TABS.find((tab) => tab.id === validationError.tab)?.label
@@ -521,30 +514,11 @@ export function PlantDialog({
                 </span>
               </label>
               <label className="field">
-                <span>Feed every</span>
-                <span className="input-suffix">
-                  <input
-                    name="fertilizeEveryDays"
-                    type="number"
-                    min="1"
-                    max={MAX_FEEDING_DAYS}
-                    step="1"
-                    placeholder={String(DEFAULT_FEEDING_DAYS)}
-                    value={feedInterval}
-                    onChange={(event) => setFeedInterval(event.target.value)}
-                    {...invalidProps('fertilizeEveryDays', 'feeding-hint')}
-                  />
-                  <span>days</span>
-                </span>
-                <small className="field-hint" id="feeding-hint">Leave blank to skip feeding.</small>
-              </label>
-              <label className="field">
                 <span><Leaf size={14} /> Fertilizer type</span>
                 <span className="select-wrap">
                   <select
                     name="fertilizerType"
                     defaultValue={values.fertilizerType ?? 'Not set'}
-                    disabled={!feedingEnabled}
                   >
                     <option value="Not set">Not set</option>
                     {FERTILIZER_TYPE_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}

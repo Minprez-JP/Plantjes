@@ -61,3 +61,28 @@ export function sortLocations(locations: readonly PlantLocation[]): PlantLocatio
     || a.name.localeCompare(b.name, 'en')
   ))
 }
+
+/**
+ * Combines saved locations with every room currently used by a plant.
+ * Imports and older databases can contain plants whose room is not in the
+ * locations table yet; the location picker still needs to offer those rooms.
+ */
+export function mergeLocations(
+  locations: readonly PlantLocation[],
+  plantLocations: readonly string[],
+): PlantLocation[] {
+  const byNormalizedName = new Map<string, PlantLocation>()
+
+  for (const location of locations) {
+    if (!location.normalizedName || byNormalizedName.has(location.normalizedName)) continue
+    byNormalizedName.set(location.normalizedName, { ...location })
+  }
+
+  for (const raw of plantLocations) {
+    const { name, normalizedName } = normalizeLocationName(raw)
+    if (!normalizedName || byNormalizedName.has(normalizedName)) continue
+    byNormalizedName.set(normalizedName, { name, normalizedName })
+  }
+
+  return sortLocations([...byNormalizedName.values()])
+}
