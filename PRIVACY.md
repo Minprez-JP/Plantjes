@@ -22,6 +22,13 @@ When cloud sync is used, Plantjes sends data needed to provide the service to Pl
 
 Plantjes cloud currently does **not** require email or phone number. It does **not** intentionally collect advertising identifiers or behavioral analytics.
 
+## Notifications
+
+- The Android app offers an opt-in **Daily watering reminder**. It is off by default and the notification permission is requested only when you turn it on.
+- The reminder preference is stored locally on the device and is not included in backups or cloud sync.
+- Reminders are generated on the device without an account, internet connection, or third-party service. Notification text contains only the number of plants that need water, never plant names, notes, or photos.
+- You can view or change notification permission at any time in Android Settings > Apps > Plantjes > Notifications.
+
 ## Backups
 
 - `.plantjes` backup files are unencrypted JSON files and may include embedded photo data.

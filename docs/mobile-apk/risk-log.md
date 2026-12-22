@@ -18,6 +18,7 @@ Owner for every item: maintainer unless stated otherwise. Status is reviewed wee
 | R-12 | The Android cloud refresh token persists on the device, so device compromise or a leaked backup could expose the session | M / H | Store it only in `EncryptedSharedPreferences` backed by the Android Keystore; exclude `plantjes_session.xml` from cloud backup and device transfer; clear it on sign-out, password change and token revocation; the 30-day refresh expiry and global sign-out bound the window | Mobile cloud build and every auth/storage change | 2027-03-08 | #124, #45 |
 | R-13 | A shared browser or phone keeps the previous account's journal in IndexedDB after sign-out, or shows it on a signed-out cold start | M / H | Logout and password change clear `plants`, `locations`, `syncState` and `outbox` in one transaction and drop in-memory rows; a start window replaces the shell on every signed-out cloud cold start and offers only **Sign in** / **Use local**; Android also excludes `app_webview/` from backup and transfer so a wipe cannot be undone by a restore | Every auth/storage change and the shared-device test in `docs/cloud-pilot-manual-test.md` | 2027-03-08 | #130, #45 |
 | R-14 | Excluding the WebView journal from Android backup means a local-only journal does not follow a device migration | M / M | Keep **Export backup** prominent in both account surfaces and the release notes; Android saves through the system Save-as picker to the user's chosen folder; document that the journal stays on the device unless a `.plantjes` file is exported first | Every backup/restore or backup-rule change | 2027-03-08 | #130, #36, #138 |
+| R-16 | Opt-in daily reminder adds a notification permission and could leak plant data through notification text or repeat permission prompts | L / M | `POST_NOTIFICATIONS` is requested only after the user turns the setting on; a denied permission leaves the feature off and points to Android Settings instead of prompting again; the preference stays in device-local SharedPreferences; notification copy contains only a plant count and no third-party notification service is used | Every reminder or notification change and the manual test plan cases 22–24 | 2027-01-13 | #134, #136, #150 |
 
 ## Decision record template
 
@@ -79,3 +80,12 @@ Rationale: a missing API base silently produced a broken Android build. Every An
 Owner: maintainer
 Review / expiry date: 2027-01-13
 Linked issue: #159
+
+### 2026-12-22 - R-16, opt-in daily watering reminder setting (#134)
+
+Evidence (issue, commit, command output): #134; `PlantjesReminderPlugin.java`, `MainActivity.java`, `AndroidManifest.xml`, `src/lib/reminderSettings.ts`, `MobileShell.tsx`; tests in `src/lib/__tests__/reminderSettings.test.ts` and `src/__tests__/App.platform.test.tsx`; `npm test`, `npm run build`.
+Decision (go / accepted): accepted for 1.6.
+Rationale: reminders are explicitly opt-in and only Android needs a runtime permission (`POST_NOTIFICATIONS` on Android 13+). Requesting it only after the user turns the switch on, persisting the preference in device-local SharedPreferences, and keeping notification copy to a plant count avoids surprising prompts and avoids exposing journal content. A denied permission leaves the feature off and shows the Android Settings path instead of prompting again. No third-party dependency or network request is added.
+Owner: maintainer
+Review / expiry date: 2027-01-13
+Linked issue: #134, #136, #150

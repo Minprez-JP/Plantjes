@@ -3,6 +3,8 @@
 
     <!-- INTERNET is used only for the explicitly configured Plantjes cloud API. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Requested at runtime only when the user turns on the opt-in daily watering reminder. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- The photo chooser launches the camera app, which owns the camera permission,
          so this app declares neither CAMERA nor a storage permission. -->

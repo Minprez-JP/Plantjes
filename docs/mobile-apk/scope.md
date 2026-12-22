@@ -29,7 +29,7 @@ Prove and, if viable, deliver a locally installable Android APK for Plantjes tha
 - Play Store publishing, store listings, app bundles and Play signing service.
 - Accounts, cloud sync, server APIs, push notifications, telemetry or analytics.
 - Native rewrites of the React UI or Dexie storage layer.
-- Background watering notifications; the desktop app does not send them and the APK will not add them.
+- Push or background watering notifications; the opt-in Android daily reminder (#134/#136) is generated locally on the device and the desktop app does not send notifications.
 - Encrypted `.plantjes` backups; existing backups remain unencrypted JSON with the same user warning.
 - Automated release distribution, auto-update mechanisms or remote configuration.
 

@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  Bell,
   CalendarDays,
   Check,
   Download,
@@ -25,6 +26,14 @@ import {
 import type { Plant } from '../db'
 import { useLogoutConfirm } from '../hooks/useLogoutConfirm'
 import { formatResolvedCareDetail, resolveFeedingInterval, resolveWateringInterval } from '../lib/careSchedule'
+import {
+  readReminderStatus,
+  reminderBlockedMessage,
+  requestReminderPermission,
+  setDailyReminderEnabled,
+  REMINDER_OFF,
+  type ReminderStatus,
+} from '../lib/reminderSettings'
 import type { CareType, PlantRow } from '../types'
 import { CareScheduleCalendar } from './CareScheduleCalendar'
 import { CloudSignInForm } from './CloudSignInForm'
@@ -627,6 +636,10 @@ function MobileAccountScreen({
     cancel: cancelLogout,
   } = useLogoutConfirm()
   const signedIn = cloudSession !== null
+  const [reminder, setReminder] = useState<ReminderStatus>(REMINDER_OFF)
+  const [reminderLoaded, setReminderLoaded] = useState(false)
+  const [reminderBusy, setReminderBusy] = useState(false)
+  const [reminderNotice, setReminderNotice] = useState('')
 
   useEffect(() => {
     // A successful reset signs out, so the nested dialog must not reopen on the
@@ -636,6 +649,42 @@ function MobileAccountScreen({
       cancelLogout()
     }
   }, [signedIn, cancelLogout])
+
+  useEffect(() => {
+    let active = true
+    void readReminderStatus().then((status) => {
+      if (!active) return
+      setReminder(status)
+      setReminderNotice(status.permission === 'denied' ? reminderBlockedMessage('denied') : '')
+      setReminderLoaded(true)
+    })
+    return () => { active = false }
+  }, [])
+
+  async function toggleReminder() {
+    if (reminderBusy || !reminderLoaded) return
+    setReminderBusy(true)
+    if (reminder.enabled) {
+      const disabled = await setDailyReminderEnabled(false)
+      setReminder((current) => ({ ...current, enabled: disabled ? false : current.enabled }))
+      setReminderNotice(disabled ? '' : 'Daily reminders could not be changed on this device.')
+      setReminderBusy(false)
+      return
+    }
+
+    // Permission is requested only here, after the user asks for the reminder.
+    const permission = await requestReminderPermission()
+    if (permission !== 'granted') {
+      setReminder({ enabled: false, permission })
+      setReminderNotice(reminderBlockedMessage(permission))
+      setReminderBusy(false)
+      return
+    }
+    const enabled = await setDailyReminderEnabled(true)
+    setReminder({ enabled, permission })
+    setReminderNotice(enabled ? '' : 'Daily reminders could not be saved on this device.')
+    setReminderBusy(false)
+  }
 
   return (
     <section className="mobile-account-screen">
@@ -722,6 +771,29 @@ function MobileAccountScreen({
             <Download size={18} aria-hidden="true" /> Export backup
           </button>
         </div>
+      </div>
+
+      <div className="mobile-account-card">
+        <span className="mobile-account-icon"><Bell size={24} aria-hidden="true" /></span>
+        <h2>Daily watering reminder</h2>
+        <p>
+          One local reminder per day when plants need water. No account, no internet, no third-party service.
+        </p>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={reminder.enabled}
+          aria-label="Daily watering reminder"
+          className={reminder.enabled ? 'mobile-reminder-switch is-on' : 'mobile-reminder-switch'}
+          disabled={!reminderLoaded || reminderBusy}
+          onClick={() => { void toggleReminder() }}
+        >
+          <span className="mobile-reminder-switch-track" aria-hidden="true">
+            <span className="mobile-reminder-switch-thumb" />
+          </span>
+          <span>{reminder.enabled ? 'On' : 'Off'}</span>
+        </button>
+        {reminderNotice && <p className="mobile-account-footnote" role="status">{reminderNotice}</p>}
       </div>
 
       {cloudPasswordChallenge && (

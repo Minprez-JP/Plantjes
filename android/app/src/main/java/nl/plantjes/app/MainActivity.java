@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SecureSessionPlugin.class);
         registerPlugin(PlantjesImagePickerPlugin.class);
         registerPlugin(PlantjesBackupPlugin.class);
+        registerPlugin(PlantjesReminderPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 

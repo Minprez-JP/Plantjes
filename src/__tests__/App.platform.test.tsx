@@ -9,8 +9,22 @@ import { isNativeMobilePlatform } from '../lib/platform'
 import { toPlantRows } from '../lib/plants'
 import type { PlantRow } from '../types'
 
+const reminderMock = vi.hoisted(() => ({
+  readReminderStatus: vi.fn(),
+  requestReminderPermission: vi.fn(),
+  setDailyReminderEnabled: vi.fn(),
+}))
 vi.mock('../lib/platform', () => ({ isNativeMobilePlatform: vi.fn() }))
 vi.mock('../hooks/usePlantJournal', () => ({ usePlantJournal: vi.fn() }))
+vi.mock('../lib/reminderSettings', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/reminderSettings')>()
+  return {
+    ...actual,
+    readReminderStatus: reminderMock.readReminderStatus,
+    requestReminderPermission: reminderMock.requestReminderPermission,
+    setDailyReminderEnabled: reminderMock.setDailyReminderEnabled,
+  }
+})
 
 function makePlant(overrides: Partial<Plant> = {}): Plant {
   return {
@@ -128,6 +142,12 @@ beforeEach(() => {
   journal = makeJournal()
   vi.mocked(usePlantJournal).mockReturnValue(journal)
   vi.mocked(isNativeMobilePlatform).mockReturnValue(false)
+  reminderMock.readReminderStatus.mockReset()
+  reminderMock.requestReminderPermission.mockReset()
+  reminderMock.setDailyReminderEnabled.mockReset()
+  reminderMock.readReminderStatus.mockResolvedValue({ enabled: false, permission: 'prompt' })
+  reminderMock.requestReminderPermission.mockResolvedValue('prompt')
+  reminderMock.setDailyReminderEnabled.mockResolvedValue(false)
   window.history.replaceState(null, '', '/')
   // Vitest loads .env.local. Most tests exercise the journal shell, so keep the
   // default local-only and let the start-window test opt back into cloud mode.
@@ -353,6 +373,57 @@ describe('App platform shell', () => {
 
     expect(journal.openImport).toHaveBeenCalledTimes(1)
     expect(journal.openExport).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the daily watering reminder off until toggled and asks permission only then', async () => {
+    setCloudApiBaseForTests('')
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    render(<App />)
+
+    const nav = screen.getByRole('navigation', { name: /main navigation/i })
+    fireEvent.click(within(nav).getByRole('button', { name: /account/i }))
+
+    const toggle = await screen.findByRole('switch', { name: 'Daily watering reminder' })
+    await waitFor(() => expect(toggle.hasAttribute('disabled')).toBe(false))
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(toggle.textContent).toContain('Off')
+    expect(screen.getByText(/one local reminder per day when plants need water/i)).toBeTruthy()
+    expect(reminderMock.requestReminderPermission).not.toHaveBeenCalled()
+
+    reminderMock.requestReminderPermission.mockResolvedValue('granted')
+    reminderMock.setDailyReminderEnabled.mockResolvedValue(true)
+    fireEvent.click(toggle)
+
+    await waitFor(() => expect(reminderMock.requestReminderPermission).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'))
+    expect(reminderMock.setDailyReminderEnabled).toHaveBeenCalledWith(true)
+    expect(toggle.textContent).toContain('On')
+
+    fireEvent.click(toggle)
+    await waitFor(() => expect(reminderMock.setDailyReminderEnabled).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('false'))
+  })
+
+  it('leaves the reminder off and explains Android settings when notifications are denied', async () => {
+    setCloudApiBaseForTests('')
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    render(<App />)
+
+    const nav = screen.getByRole('navigation', { name: /main navigation/i })
+    fireEvent.click(within(nav).getByRole('button', { name: /account/i }))
+
+    const toggle = await screen.findByRole('switch', { name: 'Daily watering reminder' })
+    await waitFor(() => expect(toggle.hasAttribute('disabled')).toBe(false))
+    reminderMock.requestReminderPermission.mockResolvedValue('denied')
+    fireEvent.click(toggle)
+
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent)
+        .toMatch(/Android Settings > Apps > Plantjes > Notifications/)
+    })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(toggle.textContent).toContain('Off')
+    expect(reminderMock.setDailyReminderEnabled).not.toHaveBeenCalled()
   })
 
   it('holds the journal behind the start window until a choice is made', async () => {
