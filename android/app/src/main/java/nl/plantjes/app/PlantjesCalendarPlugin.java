@@ -25,15 +25,20 @@ public class PlantjesCalendarPlugin extends Plugin {
     public void addCareEvent(PluginCall call) {
         String title = call.getString("title", "");
         String description = call.getString("description", "");
-        Double start = call.getDouble("startUtcMillis");
-        Double end = call.getDouble("endUtcMillis");
+        // org.json parses epoch milliseconds as Long, while Capacitor's
+        // getDouble only accepts Double/Float/Integer; read any JSON Number.
+        Object rawStart = call.getData().opt("startUtcMillis");
+        Object rawEnd = call.getData().opt("endUtcMillis");
+        long start = rawStart instanceof Number ? ((Number) rawStart).longValue() : 0;
+        long end = rawEnd instanceof Number ? ((Number) rawEnd).longValue() : 0;
 
         if (title.isEmpty() || title.length() > MAX_TITLE_LENGTH
             || description.length() > MAX_DESCRIPTION_LENGTH
-            || start == null || end == null
-            || !Double.isFinite(start) || !Double.isFinite(end)
-            || start.longValue() <= 0
-            || end.longValue() - start.longValue() != DAY_MS
+            || !(rawStart instanceof Number) || !(rawEnd instanceof Number)
+            || !Double.isFinite(((Number) rawStart).doubleValue())
+            || !Double.isFinite(((Number) rawEnd).doubleValue())
+            || start <= 0
+            || end - start != DAY_MS
         ) {
             call.reject("Invalid calendar event");
             return;
@@ -48,8 +53,8 @@ public class PlantjesCalendarPlugin extends Plugin {
             .putExtra(CalendarContract.Events.DESCRIPTION, description)
             .putExtra(CalendarContract.Events.ALL_DAY, true)
             .putExtra(CalendarContract.Events.EVENT_TIMEZONE, "UTC")
-            .putExtra(CalendarContract.Events.DTSTART, start.longValue())
-            .putExtra(CalendarContract.Events.DTEND, end.longValue());
+            .putExtra(CalendarContract.Events.DTSTART, start)
+            .putExtra(CalendarContract.Events.DTEND, end);
 
         JSObject result = new JSObject();
         try {
