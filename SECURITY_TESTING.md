@@ -182,7 +182,7 @@ gives the same SBOM timestamp. For each commit it writes:
 `security-policies/licences.json`. Unknown licences, GPL/AGPL/LGPL/SSPL,
 source-available and `UNLICENSED` components fail unless an unexpired approval
 with owner, reason, expiry and linked issue is present. `THIRD_PARTY_NOTICES.generated.md`
-includes the full MIT+Beer `LICENSE` text and the dependency table; the checked-in
+includes the full MIT `LICENSE` text and the dependency table; the checked-in
 `THIRD_PARTY_NOTICES.md` remains the source for fonts and photography.
 
 `package-lock.json` is the single source of truth for the dependency tree. Each

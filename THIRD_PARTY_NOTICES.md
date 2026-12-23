@@ -1,6 +1,6 @@
 # Third-party notices
 
-**Plantjes.** itself is licensed under the MIT+Beer License in [LICENSE](./LICENSE).
+**Plantjes.** itself is licensed under the MIT License in [LICENSE](./LICENSE).
 This file records the bundled assets and runtime dependencies that carry their
 own terms.
 
