@@ -16,6 +16,7 @@ vi.mock('@capacitor/core', () => ({
 }))
 vi.mock('../platform', () => ({ isNativeMobilePlatform: nativeMock }))
 
+import { projectCareCalendar } from '../careCalendar'
 import { toPlantRows } from '../plants'
 import {
   REMINDER_HORIZON_DAYS,
@@ -149,6 +150,71 @@ describe('watering reminder schedule', () => {
     ], now)
 
     expect(wateringReminderSchedule(farRows, now)).toEqual({})
+  })
+
+  it('matches the Care Water sub-tab inside and outside a seasonal watering window', () => {
+    const dayMs = 24 * 60 * 60 * 1000
+    const window = [{ startDate: '09-01', endDate: '03-31', intervalDays: 28 }]
+    const schedule = { defaultIntervalDays: 14, windows: window }
+    const feedingSchedule = { windows: [{ startDate: '10-01', endDate: '12-31', intervalDays: 30 }] }
+
+    const summerNow = new Date(2026, 6, 15, 12, 0, 0).getTime()
+    const summerRows = toPlantRows([
+      makePlant({
+        id: 5,
+        name: 'Cactus',
+        waterEveryDays: 14,
+        lastWateredAt: new Date(summerNow - 14 * dayMs).toISOString(),
+        wateringSchedule: schedule,
+        fertilizeEveryDays: 30,
+        lastFertilizedAt: new Date(summerNow - 40 * dayMs).toISOString(),
+        feedingSchedule,
+      }),
+    ], summerNow)
+    const summerReminder = wateringReminderSchedule(summerRows, summerNow)
+    const { days: summerCareDays } = projectCareCalendar(
+      summerRows,
+      { start: new Date(2026, 6, 15), end: new Date(2026, 7, 14) },
+      summerNow,
+    )
+    expect(summerReminder).toEqual({ '2026-07-15': 1 })
+    expect([...summerCareDays].filter(([, totals]) => totals.wateringCount > 0))
+      .toEqual([['2026-07-15', { wateringCount: 1, feedingCount: 0 }]])
+
+    const winterNow = new Date(2026, 11, 15, 12, 0, 0).getTime()
+    const winterRows = toPlantRows([
+      makePlant({
+        id: 5,
+        name: 'Cactus',
+        waterEveryDays: 14,
+        lastWateredAt: new Date(winterNow - 28 * dayMs).toISOString(),
+        wateringSchedule: schedule,
+        fertilizeEveryDays: 30,
+        lastFertilizedAt: new Date(winterNow - 60 * dayMs).toISOString(),
+        feedingSchedule,
+      }),
+    ], winterNow)
+    expect(wateringReminderSchedule(winterRows, winterNow)).toEqual({ '2026-12-15': 1 })
+  })
+
+  it('sends no watering reminder when no plant is due inside its active schedule', () => {
+    const winterNow = new Date(2026, 11, 25, 12, 0, 0).getTime()
+    const dayMs = 24 * 60 * 60 * 1000
+    const rows = toPlantRows([
+      makePlant({
+        id: 6,
+        name: 'Poinsettia',
+        waterEveryDays: 45,
+        lastWateredAt: new Date(winterNow - 7 * dayMs).toISOString(),
+        fertilizeEveryDays: 30,
+        lastFertilizedAt: new Date(winterNow - 4 * dayMs).toISOString(),
+        feedingSchedule: { windows: [{ startDate: '10-01', endDate: '12-31', intervalDays: 30 }] },
+      }),
+    ], winterNow)
+
+    // Feeding falls outside the window (next window start in October 2027),
+    // and watering is 38 days away, beyond the 30-day reminder horizon.
+    expect(wateringReminderSchedule(rows, winterNow)).toEqual({})
   })
 
   it('schedules the native alarm chain only when enabled and permitted', async () => {

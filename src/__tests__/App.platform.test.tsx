@@ -401,7 +401,7 @@ describe('App platform shell', () => {
     await waitFor(() => expect(toggle.hasAttribute('disabled')).toBe(false))
     expect(toggle.getAttribute('aria-checked')).toBe('false')
     expect(toggle.textContent).toContain('Off')
-    expect(screen.getByText(/one local reminder per day when plants need water/i)).toBeTruthy()
+    expect(screen.getByText(/one local reminder per day when a plant's watering schedule says it is due/i)).toBeTruthy()
     expect(reminderMock.requestReminderPermission).not.toHaveBeenCalled()
 
     reminderMock.requestReminderPermission.mockResolvedValue('granted')

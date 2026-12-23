@@ -59,6 +59,36 @@ describe('device calendar care events', () => {
     expect(deviceCareEvent(rows[0], 'feeding', now)?.startUtcMillis).toBe(Date.UTC(2026, 5, 10))
   })
 
+  it('uses the active watering window inside and outside the season', () => {
+    const wateringSchedule = {
+      defaultIntervalDays: 14,
+      windows: [{ startDate: '09-01', endDate: '03-31', intervalDays: 28 }],
+    }
+    const summerNow = localNoon(2026, 7, 15)
+    const summerRows = toPlantRows([
+      makePlant({
+        name: 'Cactus',
+        waterEveryDays: 14,
+        lastWateredAt: new Date(summerNow - 14 * DAY_MS).toISOString(),
+        wateringSchedule,
+      }),
+    ], summerNow)
+    expect(deviceCareEvent(summerRows[0], 'watering', summerNow)?.startUtcMillis)
+      .toBe(Date.UTC(2026, 6, 15))
+
+    const winterNow = localNoon(2026, 12, 15)
+    const winterRows = toPlantRows([
+      makePlant({
+        name: 'Cactus',
+        waterEveryDays: 14,
+        lastWateredAt: new Date(winterNow - 28 * DAY_MS).toISOString(),
+        wateringSchedule,
+      }),
+    ], winterNow)
+    expect(deviceCareEvent(winterRows[0], 'watering', winterNow)?.startUtcMillis)
+      .toBe(Date.UTC(2026, 11, 15))
+  })
+
   it('projects feeding outside every window to the next window start', () => {
     const winterNow = localNoon(2026, 12, 25)
     const rows = toPlantRows([

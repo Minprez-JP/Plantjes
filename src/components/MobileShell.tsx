@@ -819,7 +819,7 @@ function MobileAccountScreen({
         <span className="mobile-account-icon"><Bell size={24} aria-hidden="true" /></span>
         <h2>Daily watering reminder</h2>
         <p>
-          One local reminder per day when plants need water. No account, no internet, no third-party service.
+          One local reminder per day when a plant's watering schedule says it is due, including overdue plants. No account, no internet, no third-party service.
         </p>
         <button
           type="button"
