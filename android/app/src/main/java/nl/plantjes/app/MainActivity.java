@@ -1,5 +1,6 @@
 package nl.plantjes.app;
 
+import android.content.Intent;
 import android.os.Bundle;
 
 import androidx.activity.EdgeToEdge;
@@ -24,6 +25,12 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 
+        // Cold start from a watering reminder: remember the destination for the
+        // web shell so it routes only after startup gating completes.
+        if (isReminderOpenIntent(getIntent())) {
+            PlantjesReminderPlugin.markPendingCareWaterOpen();
+        }
+
         // Capacitor has no built-in hardware back handler. Ask the web shell
         // first so it can close a dialog, menu or screen before the app exits.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -43,5 +50,29 @@ public class MainActivity extends BridgeActivity {
                 );
             }
         });
+    }
+
+    private static boolean isReminderOpenIntent(Intent intent) {
+        return intent != null && intent.getBooleanExtra(
+            PlantjesReminderReceiver.EXTRA_OPEN_CARE_WATER,
+            false
+        );
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (!isReminderOpenIntent(intent)) return;
+
+        // Backgrounded tap: the WebView is already loaded, so notify the shell
+        // immediately and also keep the pending flag for cold-start timing.
+        PlantjesReminderPlugin.markPendingCareWaterOpen();
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().evaluateJavascript(
+                "(function(){window.dispatchEvent(new CustomEvent('plantjes:reminder-open'));})()",
+                null
+            );
+        }
     }
 }

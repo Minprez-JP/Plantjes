@@ -31,6 +31,8 @@ public class PlantjesReminderReceiver extends BroadcastReceiver {
     static final String ENABLED_KEY = "daily_watering_enabled";
     static final String SCHEDULE_KEY = "watering_schedule";
 
+    static final String EXTRA_OPEN_CARE_WATER = "nl.plantjes.app.extra.OPEN_CARE_WATER";
+
     private static final String ACTION_REMINDER = "nl.plantjes.app.action.WATERING_REMINDER";
     private static final String CHANNEL_ID = "plantjes_watering_reminder";
     private static final int ALARM_REQUEST_CODE = 4101;
@@ -139,8 +141,13 @@ public class PlantjesReminderReceiver extends BroadcastReceiver {
         String body = count == 1
             ? "1 plant is a little thirsty today."
             : count + " plants are a little thirsty today.";
+        // A broadcast receiver's context is not an activity context, so
+        // FLAG_ACTIVITY_NEW_TASK is required to open Plantjes on tap.
         Intent launch = new Intent(context, MainActivity.class)
-            .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(EXTRA_OPEN_CARE_WATER, true);
         PendingIntent contentIntent = PendingIntent.getActivity(
             context,
             0,

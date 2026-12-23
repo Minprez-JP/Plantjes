@@ -16,6 +16,7 @@ interface PlantjesReminderPlugin {
   setEnabled(options: { enabled: boolean }): Promise<{ enabled: boolean }>
   schedule(options: { days: Record<string, number> }): Promise<{ scheduled: boolean }>
   cancel(): Promise<void>
+  consumeReminderTap(): Promise<{ openCareWater: boolean }>
 }
 
 const PlantjesReminder = registerPlugin<PlantjesReminderPlugin>('PlantjesReminder')
@@ -107,5 +108,20 @@ export async function syncReminderSchedule(rows: readonly PlantRow[], now = Date
     await PlantjesReminder.schedule({ days: wateringReminderSchedule(rows, now) })
   } catch {
     // Reminders are optional; never block journal actions on a native failure.
+  }
+}
+
+/**
+ * Reads and clears the native reminder tap destination. Called once the web
+ * shell is ready and again on `plantjes:reminder-open`, so the flag is consumed
+ * on cold start and on a backgrounded tap without depending on WebView timing.
+ */
+export async function takeReminderOpenRequest(): Promise<boolean> {
+  if (!isNativeMobilePlatform()) return false
+  try {
+    const result = await PlantjesReminder.consumeReminderTap()
+    return result.openCareWater === true
+  } catch {
+    return false
   }
 }

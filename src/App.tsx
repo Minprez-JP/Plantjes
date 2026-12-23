@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Sun } from 'lucide-react'
 import { AccountDialog } from './components/AccountDialog'
 import { CareDialog } from './components/CareDialog'
@@ -22,7 +22,7 @@ import { listBackupLocations } from './lib/backup'
 import { formatToday } from './lib/dates'
 import { hasSyncedJournal } from './lib/localJournal'
 import { isNativeMobilePlatform } from './lib/platform'
-import { syncReminderSchedule } from './lib/reminderSettings'
+import { syncReminderSchedule, takeReminderOpenRequest } from './lib/reminderSettings'
 
 function App() {
   const isNativeMobile = isNativeMobilePlatform()
@@ -83,6 +83,7 @@ function App() {
   const [accountOpen, setAccountOpen] = useState(false)
   const [startChoice, setStartChoice] = useState<'local' | null>(null)
   const [syncedJournal, setSyncedJournal] = useState(false)
+  const [reminderOpenPending, setReminderOpenPending] = useState(false)
 
   const booting = cloud.configured && cloud.restoring
   const gateOpen = cloud.configured && !cloud.restoring && cloud.session === null && startChoice === null
@@ -113,10 +114,31 @@ function App() {
     void syncReminderSchedule(rows)
   }, [isNativeMobile, loading, rows])
 
+  useEffect(() => {
+    // A reminder tap only records the destination here. MobileShell mounts
+    // after the start window and session restore, so routing never bypasses
+    // the sign-in / local-choice gate.
+    if (!isNativeMobile) return
+    let active = true
+    const consumeTap = () => {
+      void takeReminderOpenRequest().then((open) => {
+        if (active && open) setReminderOpenPending(true)
+      })
+    }
+    consumeTap()
+    window.addEventListener('plantjes:reminder-open', consumeTap)
+    return () => {
+      active = false
+      window.removeEventListener('plantjes:reminder-open', consumeTap)
+    }
+  }, [isNativeMobile])
+
   const backupLocationCount = useMemo(
     () => listBackupLocations(rows.map(({ plant }) => plant), locations).length,
     [locations, rows],
   )
+
+  const handleReminderOpenHandled = useCallback(() => setReminderOpenPending(false), [])
 
   const openAccount = () => setAccountOpen(true)
   const closeAccount = () => setAccountOpen(false)
@@ -248,6 +270,8 @@ function App() {
       onCloudCancelPasswordChallenge={cloud.cancelPasswordChallenge}
       onCloudChangePassword={cloud.changePassword}
       onCloudLogout={cloud.logout}
+      openCareWater={reminderOpenPending}
+      onReminderOpenHandled={handleReminderOpenHandled}
     >
       {dialogs}
     </MobileShell>

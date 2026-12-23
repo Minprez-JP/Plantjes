@@ -14,6 +14,7 @@ const reminderMock = vi.hoisted(() => ({
   requestReminderPermission: vi.fn(),
   setDailyReminderEnabled: vi.fn(),
   syncReminderSchedule: vi.fn().mockResolvedValue(undefined),
+  takeReminderOpenRequest: vi.fn(),
 }))
 vi.mock('../lib/platform', () => ({ isNativeMobilePlatform: vi.fn() }))
 vi.mock('../hooks/usePlantJournal', () => ({ usePlantJournal: vi.fn() }))
@@ -25,6 +26,7 @@ vi.mock('../lib/reminderSettings', async (importOriginal) => {
     requestReminderPermission: reminderMock.requestReminderPermission,
     setDailyReminderEnabled: reminderMock.setDailyReminderEnabled,
     syncReminderSchedule: reminderMock.syncReminderSchedule,
+    takeReminderOpenRequest: reminderMock.takeReminderOpenRequest,
   }
 })
 
@@ -149,6 +151,8 @@ beforeEach(() => {
   reminderMock.setDailyReminderEnabled.mockReset()
   reminderMock.syncReminderSchedule.mockReset()
   reminderMock.syncReminderSchedule.mockResolvedValue(undefined)
+  reminderMock.takeReminderOpenRequest.mockReset()
+  reminderMock.takeReminderOpenRequest.mockResolvedValue(false)
   reminderMock.readReminderStatus.mockResolvedValue({ enabled: false, permission: 'prompt' })
   reminderMock.requestReminderPermission.mockResolvedValue('prompt')
   reminderMock.setDailyReminderEnabled.mockResolvedValue(false)
@@ -427,6 +431,50 @@ describe('App platform shell', () => {
   it('does not schedule watering reminders on the web', () => {
     render(<App />)
     expect(reminderMock.syncReminderSchedule).not.toHaveBeenCalled()
+    expect(reminderMock.takeReminderOpenRequest).not.toHaveBeenCalled()
+  })
+
+  it('opens Care Water after a cold-start reminder tap', async () => {
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    reminderMock.takeReminderOpenRequest.mockResolvedValue(true)
+    render(<App />)
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: /water list/i })).toBeTruthy())
+    expect(window.location.hash).toBe('#/care/water')
+    expect(screen.getByRole('tab', { name: /^water/i }).getAttribute('aria-selected')).toBe('true')
+    expect(reminderMock.takeReminderOpenRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens Care Water when a backgrounded app receives a reminder tap event', async () => {
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    render(<App />)
+
+    const nav = screen.getByRole('navigation', { name: /main navigation/i })
+    fireEvent.click(within(nav).getByRole('button', { name: /calendar/i }))
+    expect(window.location.hash).toBe('#/calendar')
+
+    reminderMock.takeReminderOpenRequest.mockResolvedValue(true)
+    fireEvent(window, new CustomEvent('plantjes:reminder-open'))
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: /water list/i })).toBeTruthy())
+    expect(window.location.hash).toBe('#/care/water')
+    expect(reminderMock.takeReminderOpenRequest).toHaveBeenCalledTimes(2)
+  })
+
+  it('holds reminder tap routing behind the start window gate', async () => {
+    setCloudApiBaseForTests('https://cloud.example.test')
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    reminderMock.takeReminderOpenRequest.mockResolvedValue(true)
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: /your plant journal/i })).toBeTruthy()
+    fireEvent(window, new CustomEvent('plantjes:reminder-open'))
+    expect(screen.queryByRole('navigation', { name: /main navigation/i })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /^use local$/i }))
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: /water list/i })).toBeTruthy())
+    expect(window.location.hash).toBe('#/care/water')
   })
 
   it('leaves the reminder off and explains Android settings when notifications are denied', async () => {

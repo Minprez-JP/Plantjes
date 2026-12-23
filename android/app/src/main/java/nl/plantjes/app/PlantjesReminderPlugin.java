@@ -35,6 +35,12 @@ import com.getcapacitor.annotation.PermissionCallback;
 )
 public class PlantjesReminderPlugin extends Plugin {
     private static final String REQUESTED_KEY = "notification_permission_requested";
+    private static volatile boolean pendingCareWaterOpen = false;
+
+    /** Remembers a reminder tap across cold start until the web shell is ready. */
+    static void markPendingCareWaterOpen() {
+        pendingCareWaterOpen = true;
+    }
 
     private SharedPreferences preferences() {
         return getContext().getSharedPreferences(
@@ -143,5 +149,14 @@ public class PlantjesReminderPlugin extends Plugin {
     public void cancel(PluginCall call) {
         PlantjesReminderReceiver.cancel(getContext());
         call.resolve();
+    }
+
+    /** Returns and clears the pending reminder tap once the web shell asks for it. */
+    @PluginMethod
+    public void consumeReminderTap(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("openCareWater", pendingCareWaterOpen);
+        pendingCareWaterOpen = false;
+        call.resolve(result);
     }
 }

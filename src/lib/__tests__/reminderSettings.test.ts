@@ -7,6 +7,7 @@ const pluginMock = vi.hoisted(() => ({
   setEnabled: vi.fn(),
   schedule: vi.fn(),
   cancel: vi.fn(),
+  consumeReminderTap: vi.fn(),
 }))
 const nativeMock = vi.hoisted(() => vi.fn())
 
@@ -23,6 +24,7 @@ import {
   requestReminderPermission,
   setDailyReminderEnabled,
   syncReminderSchedule,
+  takeReminderOpenRequest,
   wateringReminderSchedule,
 } from '../reminderSettings'
 import { makePlant } from './helpers'
@@ -33,6 +35,7 @@ beforeEach(() => {
   pluginMock.setEnabled.mockReset()
   pluginMock.schedule.mockReset()
   pluginMock.cancel.mockReset()
+  pluginMock.consumeReminderTap.mockReset()
   nativeMock.mockReset()
   nativeMock.mockReturnValue(true)
 })
@@ -51,6 +54,8 @@ describe('reminderSettings', () => {
     expect(pluginMock.getStatus).not.toHaveBeenCalled()
     expect(pluginMock.requestPermission).not.toHaveBeenCalled()
     expect(pluginMock.setEnabled).not.toHaveBeenCalled()
+    await expect(takeReminderOpenRequest()).resolves.toBe(false)
+    expect(pluginMock.consumeReminderTap).not.toHaveBeenCalled()
   })
 
   it('reads the stored preference when permission is granted', async () => {
@@ -100,6 +105,21 @@ describe('reminderSettings', () => {
   it('explains blocked notifications with the Android settings path', () => {
     expect(reminderBlockedMessage('denied')).toMatch(/Android Settings > Apps > Plantjes > Notifications/)
     expect(reminderBlockedMessage('prompt')).not.toMatch(/Android Settings/)
+  })
+
+  it('consumes the native reminder tap destination once', async () => {
+    pluginMock.consumeReminderTap.mockResolvedValue({ openCareWater: true })
+
+    await expect(takeReminderOpenRequest()).resolves.toBe(true)
+    expect(pluginMock.consumeReminderTap).toHaveBeenCalledTimes(1)
+
+    pluginMock.consumeReminderTap.mockResolvedValue({ openCareWater: false })
+    await expect(takeReminderOpenRequest()).resolves.toBe(false)
+  })
+
+  it('treats a failed tap lookup as no pending navigation', async () => {
+    pluginMock.consumeReminderTap.mockRejectedValue(new Error('bridge unavailable'))
+    await expect(takeReminderOpenRequest()).resolves.toBe(false)
   })
 })
 

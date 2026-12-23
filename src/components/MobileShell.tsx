@@ -132,6 +132,8 @@ interface MobileShellProps {
   onCloudCancelPasswordChallenge: () => void
   onCloudChangePassword: (newPassword: string) => Promise<boolean>
   onCloudLogout: () => Promise<void>
+  openCareWater?: boolean
+  onReminderOpenHandled?: () => void
   children: ReactNode
 }
 
@@ -165,6 +167,8 @@ export function MobileShell({
   onCloudCancelPasswordChallenge,
   onCloudChangePassword,
   onCloudLogout,
+  openCareWater = false,
+  onReminderOpenHandled,
   children,
 }: MobileShellProps) {
   const [screen, setScreen] = useState<MobileScreen>('collection')
@@ -215,6 +219,14 @@ export function MobileShell({
       window.removeEventListener('popstate', syncFromHash)
     }
   }, [])
+
+  useEffect(() => {
+    // A watering reminder tap lands on the Care tab's Water sub-tab. Replace
+    // the current hash so the back gesture still leads to the previous screen.
+    if (!openCareWater) return
+    selectScreen('care', 'replace', 'water')
+    onReminderOpenHandled?.()
+  }, [openCareWater, selectScreen, onReminderOpenHandled])
 
   // MainActivity forwards the Android hardware back button to this event so
   // the shell can close the topmost UI instead of quitting the app.
