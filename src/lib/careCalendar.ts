@@ -218,6 +218,21 @@ export function projectCareCalendar(
   return { days }
 }
 
+/**
+ * Resolved next local calendar day for one plant's watering or feeding, using
+ * the same projection as the Care and Calendar tabs. Returns `null` when the
+ * plant has no due day (for example feeding outside every window).
+ */
+export function nextCareDayKey(
+  row: CareSource,
+  type: 'watering' | 'feeding',
+  now = Date.now(),
+): string | null {
+  const assignments = buildAssignments([row], now)
+  const days = type === 'watering' ? assignments.watering : assignments.feeding
+  return [...days.keys()][0] ?? null
+}
+
 /** Full click-through list for one local day, grouped by normalized location. */
 export function selectCareDayDetail(
   rows: readonly CareSource[],

@@ -9,6 +9,9 @@ import { isNativeMobilePlatform } from '../lib/platform'
 import { toPlantRows } from '../lib/plants'
 import type { PlantRow } from '../types'
 
+const calendarMock = vi.hoisted(() => ({
+  openDeviceCareEvent: vi.fn(),
+}))
 const reminderMock = vi.hoisted(() => ({
   readReminderStatus: vi.fn(),
   requestReminderPermission: vi.fn(),
@@ -18,6 +21,7 @@ const reminderMock = vi.hoisted(() => ({
 }))
 vi.mock('../lib/platform', () => ({ isNativeMobilePlatform: vi.fn() }))
 vi.mock('../hooks/usePlantJournal', () => ({ usePlantJournal: vi.fn() }))
+vi.mock('../lib/deviceCalendar', () => ({ openDeviceCareEvent: calendarMock.openDeviceCareEvent }))
 vi.mock('../lib/reminderSettings', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/reminderSettings')>()
   return {
@@ -154,6 +158,8 @@ beforeEach(() => {
   reminderMock.takeReminderOpenRequest.mockReset()
   reminderMock.takeReminderOpenRequest.mockResolvedValue(false)
   reminderMock.readReminderStatus.mockResolvedValue({ enabled: false, permission: 'prompt' })
+  calendarMock.openDeviceCareEvent.mockReset()
+  calendarMock.openDeviceCareEvent.mockResolvedValue('opened')
   reminderMock.requestReminderPermission.mockResolvedValue('prompt')
   reminderMock.setDailyReminderEnabled.mockResolvedValue(false)
   window.history.replaceState(null, '', '/')
@@ -614,6 +620,32 @@ describe('App platform shell', () => {
     expect(screen.getByRole('heading', { name: /water list/i })).toBeTruthy()
     expect(screen.getByRole('heading', { name: /room watering/i })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Water a room' })).toBeTruthy()
+  })
+
+  it('opens a device calendar draft from a mobile care row and shows a non-blocking fallback', async () => {
+    vi.mocked(isNativeMobilePlatform).mockReturnValue(true)
+    render(<App />)
+
+    openCareTab('water')
+    fireEvent.click(screen.getByRole('button', { name: 'Add watering to calendar for Monstera' }))
+    expect(calendarMock.openDeviceCareEvent).toHaveBeenCalledWith(waterRow, 'watering')
+    expect(screen.queryByRole('status')).toBeNull()
+
+    calendarMock.openDeviceCareEvent.mockResolvedValue('unavailable')
+    fireEvent.click(screen.getByRole('button', { name: 'Add watering to calendar for Monstera' }))
+    expect((await screen.findByRole('status')).textContent).toMatch(/No calendar app could open the event/i)
+    expect(screen.getByRole('button', { name: 'Mark Monstera as watered' })).toBeTruthy()
+
+    openCareTab('feed')
+    fireEvent.click(screen.getByRole('button', { name: 'Add feeding to calendar for Ficus' }))
+    expect(calendarMock.openDeviceCareEvent).toHaveBeenCalledWith(feedRow, 'feeding')
+  })
+
+  it('shows no device calendar action on the desktop care lists', () => {
+    render(<App />)
+
+    expect(screen.queryByRole('button', { name: /add .* to calendar/i })).toBeNull()
+    expect(calendarMock.openDeviceCareEvent).not.toHaveBeenCalled()
   })
 
   it('lists every plant in the picked room and waters the plants that were not left out', async () => {

@@ -9,6 +9,7 @@ import {
 import {
   Bell,
   CalendarDays,
+  CalendarPlus,
   Check,
   Download,
   Droplets,
@@ -26,6 +27,7 @@ import {
 import type { Plant } from '../db'
 import { useLogoutConfirm } from '../hooks/useLogoutConfirm'
 import { formatResolvedCareDetail, resolveFeedingInterval, resolveWateringInterval } from '../lib/careSchedule'
+import { openDeviceCareEvent } from '../lib/deviceCalendar'
 import {
   readReminderStatus,
   reminderBlockedMessage,
@@ -562,6 +564,15 @@ function MobileCareScreen({
   const overdueText = isWater
     ? 'Plants whose watering day has arrived.'
     : 'Plants whose feeding day has arrived.'
+  const [calendarNotice, setCalendarNotice] = useState('')
+
+  async function handleCalendarEvent(row: PlantRow) {
+    setCalendarNotice('')
+    const result = await openDeviceCareEvent(row, isWater ? 'watering' : 'feeding')
+    if (result === 'unavailable') {
+      setCalendarNotice('No calendar app could open the event. You can still care for your plants here.')
+    }
+  }
 
   return (
     <section className="mobile-care-screen">
@@ -592,30 +603,44 @@ function MobileCareScreen({
         </div>
       ) : (
         <ul className="mobile-care-list">
-          {rows.map(({ plant, now }) => (
-            <li key={plant.id} className="mobile-care-row">
-              <span className="mobile-care-copy">
-                <strong>{plant.name}</strong>
-                <small>{plant.location || plant.environment}</small>
-              </span>
-              <span className="mobile-care-detail">
-                {isWater
-                  ? formatResolvedCareDetail(resolveWateringInterval(plant, new Date(now ?? Date.now())))
-                  : formatResolvedCareDetail(resolveFeedingInterval(plant, new Date(now ?? Date.now())))}
-              </span>
-              <button
-                type="button"
-                className="mobile-care-done"
-                aria-label={isWater ? `Mark ${plant.name} as watered` : `Mark ${plant.name} as fed`}
-                onClick={() => onAction(plant)}
-              >
-                <Check size={17} aria-hidden="true" />
-                <span>{isWater ? 'Watered' : 'Fed'}</span>
-              </button>
-            </li>
-          ))}
+          {rows.map((row) => {
+            const { plant, now } = row
+            return (
+              <li key={plant.id} className="mobile-care-row">
+                <span className="mobile-care-copy">
+                  <strong>{plant.name}</strong>
+                  <small>{plant.location || plant.environment}</small>
+                </span>
+                <span className="mobile-care-detail">
+                  {isWater
+                    ? formatResolvedCareDetail(resolveWateringInterval(plant, new Date(now ?? Date.now())))
+                    : formatResolvedCareDetail(resolveFeedingInterval(plant, new Date(now ?? Date.now())))}
+                </span>
+                <div className="mobile-care-actions">
+                  <button
+                    type="button"
+                    className="mobile-care-calendar"
+                    aria-label={`Add ${isWater ? 'watering' : 'feeding'} to calendar for ${plant.name}`}
+                    onClick={() => { void handleCalendarEvent(row) }}
+                  >
+                    <CalendarPlus size={19} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="mobile-care-done"
+                    aria-label={isWater ? `Mark ${plant.name} as watered` : `Mark ${plant.name} as fed`}
+                    onClick={() => onAction(plant)}
+                  >
+                    <Check size={17} aria-hidden="true" />
+                    <span>{isWater ? 'Watered' : 'Fed'}</span>
+                  </button>
+                </div>
+              </li>
+            )
+          })}
         </ul>
       )}
+      {calendarNotice && <p className="mobile-care-notice" role="status">{calendarNotice}</p>}
     </section>
   )
 }

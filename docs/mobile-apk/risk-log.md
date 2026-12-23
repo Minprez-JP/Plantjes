@@ -19,6 +19,7 @@ Owner for every item: maintainer unless stated otherwise. Status is reviewed wee
 | R-13 | A shared browser or phone keeps the previous account's journal in IndexedDB after sign-out, or shows it on a signed-out cold start | M / H | Logout and password change clear `plants`, `locations`, `syncState` and `outbox` in one transaction and drop in-memory rows; a start window replaces the shell on every signed-out cloud cold start and offers only **Sign in** / **Use local**; Android also excludes `app_webview/` from backup and transfer so a wipe cannot be undone by a restore | Every auth/storage change and the shared-device test in `docs/cloud-pilot-manual-test.md` | 2027-03-08 | #130, #45 |
 | R-14 | Excluding the WebView journal from Android backup means a local-only journal does not follow a device migration | M / M | Keep **Export backup** prominent in both account surfaces and the release notes; Android saves through the system Save-as picker to the user's chosen folder; document that the journal stays on the device unless a `.plantjes` file is exported first | Every backup/restore or backup-rule change | 2027-03-08 | #130, #36, #138 |
 | R-16 | Opt-in daily reminder adds a notification permission and could leak plant data through notification text or repeat permission prompts | L / M | `POST_NOTIFICATIONS` is requested only after the user turns the setting on; a denied permission leaves the feature off and points to Android Settings instead of prompting again; the preference and local day/count schedule stay in device-local SharedPreferences; notification copy contains only a plant count; `AlarmManager` schedules one inexact local noon alarm without exact-alarm permission and no FCM, Play services, or third-party notification service is used; the tap extra carries no plant data and routing waits for the start window and session restore | Every reminder or notification change and the manual test plan cases 22-28 | 2027-01-13 | #134, #136, #135, #150 |
+| R-17 | Device calendar handoff could request broad calendar permissions, duplicate events, or send plant notes to a third-party calendar app | L / M | `PlantjesCalendarPlugin` uses `ACTION_INSERT` only, so no `READ_CALENDAR`/`WRITE_CALENDAR` permission is added and the user's calendar app owns the save; each tap opens a fresh all-day draft on the resolved due day with only the plant name and care type, no notes, locations, photos, event IDs or background writes; a missing calendar app or cancelled chooser shows a non-blocking notice | Every calendar handoff change and the manual test plan cases 12, 29-30 | 2027-01-13 | #108, #150 |
 
 ## Decision record template
 
@@ -107,3 +108,12 @@ Rationale: the notification target carries only a boolean extra and `FLAG_ACTIVI
 Owner: maintainer
 Review / expiry date: 2027-01-13
 Linked issue: #135, #134, #136, #150
+
+### 2026-12-23 - R-17, permission-minimal device calendar handoff (#108)
+
+Evidence (issue, commit, command output): #108; `PlantjesCalendarPlugin.java`, `MainActivity.java`, `src/lib/careCalendar.ts`, `src/lib/deviceCalendar.ts`, `MobileShell.tsx`, `src/mobile.css`; tests in `src/lib/__tests__/deviceCalendar.test.ts` and `src/__tests__/App.platform.test.tsx`; `npm test`, `npm run build`, offline `gradlew assembleDebug`.
+Decision (go / accepted): accepted for 1.6.
+Rationale: `nextCareDayKey` reuses the shared care calendar projection so event dates match the Care tab and stay correct across seasonal windows and DST. `ACTION_INSERT` with all-day UTC midnight start and exclusive next-day end keeps the due day stable across time zones without adding `READ_CALENDAR` or `WRITE_CALENDAR`; each tap opens a new draft owned by the user's calendar app, with only plant name and care type, no Plantjes-side event tracking, and a non-blocking notice when no calendar app is available. Web and desktop builds have no calendar action.
+Owner: maintainer
+Review / expiry date: 2027-01-13
+Linked issue: #108, #169, #150
