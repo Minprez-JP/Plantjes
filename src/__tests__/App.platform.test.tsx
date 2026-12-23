@@ -792,6 +792,12 @@ describe('mobile Calendar tab', () => {
     return screen.getByRole('button', { name: /2 plants to water, 1 plant to feed/ })
   }
 
+  // The calendar formats day titles in the runtime locale, so match the same
+  // formatter instead of assuming day-month or month-day order.
+  const dayTitle = (day: number) =>
+    new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+      .format(new Date(2026, 5, day))
+
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(now)
@@ -864,7 +870,7 @@ describe('mobile Calendar tab', () => {
     fireEvent.click(cell)
 
     const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByRole('heading', { name: /10 june/i })).toBeTruthy()
+    expect(within(dialog).getByRole('heading', { name: dayTitle(10) })).toBeTruthy()
     expect(within(dialog).getByText('2 plants to water, 1 plant to feed')).toBeTruthy()
     expect(within(dialog).getByRole('heading', { name: /kitchen/i }).textContent)
       .toContain('1 to water, 1 to feed')
@@ -882,7 +888,7 @@ describe('mobile Calendar tab', () => {
 
     // Tomorrow's cell opens Basil with its care action.
     fireEvent.keyDown(document, { key: 'Escape' })
-    fireEvent.click(screen.getByRole('button', { name: /11 June: 1 plant to water$/ }))
+    fireEvent.click(screen.getByRole('button', { name: `${dayTitle(11)}: 1 plant to water` }))
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark Basil as watered' })).toBeTruthy()
     fireEvent.keyDown(document, { key: 'Escape' })
 
@@ -893,7 +899,7 @@ describe('mobile Calendar tab', () => {
 
     expect(screen.getByText('2 plants need watering')).toBeTruthy()
     expect(screen.getByText('0 plants need feeding')).toBeTruthy()
-    expect(screen.getByRole('button', { name: /10 June: 1 plant to water$/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: `${dayTitle(10)}: 1 plant to water` })).toBeTruthy()
   })
 
   it('closes the day sheet on Escape and handles Android back before leaving the screen', () => {
