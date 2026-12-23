@@ -1,5 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
+import {
+  Bell,
+  CalendarDays,
+  CalendarPlus,
   Check,
   Download,
   Droplets,
@@ -10,33 +20,52 @@ import {
   PlantPot,
   Plus,
   RefreshCw,
+  Sprout,
   Upload,
   UserRound,
-  X,
 } from 'lucide-react'
 import type { Plant } from '../db'
-import { useDialogFocus } from '../hooks/useDialogFocus'
 import { useLogoutConfirm } from '../hooks/useLogoutConfirm'
 import { formatResolvedCareDetail, resolveFeedingInterval, resolveWateringInterval } from '../lib/careSchedule'
-import { listPlantLocations, selectRoomRows } from '../lib/plants'
+import { openDeviceCareEvent } from '../lib/deviceCalendar'
+import {
+  readReminderStatus,
+  reminderBlockedMessage,
+  requestReminderPermission,
+  setDailyReminderEnabled,
+  syncReminderSchedule,
+  REMINDER_OFF,
+  type ReminderStatus,
+} from '../lib/reminderSettings'
 import type { CareType, PlantRow } from '../types'
+import { CareScheduleCalendar } from './CareScheduleCalendar'
 import { CloudSignInForm } from './CloudSignInForm'
 import { CollectionSection } from './CollectionSection'
-import { FilterSelect } from './FilterSelect'
 import { NewPasswordDialog } from './NewPasswordDialog'
+import { RoomWaterDialog } from './RoomWaterDialog'
 
-const MOBILE_SCREENS = ['collection', 'water', 'feed', 'account'] as const
+const MOBILE_SCREENS = ['collection', 'care', 'calendar', 'account'] as const
 export type MobileScreen = (typeof MOBILE_SCREENS)[number]
+
+const CARE_TABS = ['water', 'feed'] as const
+type CareTab = (typeof CARE_TABS)[number]
 
 const SCREEN_TITLES: Record<MobileScreen, string> = {
   collection: 'Collection',
+  care: 'Care',
+  calendar: 'Calendar',
+  account: 'Account',
+}
+
+const CARE_TAB_LABELS: Record<CareTab, string> = {
   water: 'Water',
   feed: 'Feed',
-  account: 'Account',
 }
 
 interface MobileHashState {
   screen: MobileScreen
+  careTab?: CareTab
+  legacy?: boolean
 }
 
 /**
@@ -48,14 +77,24 @@ function readMobileHash(hash: string): MobileHashState | null {
   const raw = hash.replace(/^#\/?/, '')
   if (!raw) return null
 
-  const [screen] = raw.split('/')
+  const [screen, subTab] = raw.split('/')
+  if (screen === 'water' || screen === 'feed') {
+    return { screen: 'care', careTab: screen, legacy: true }
+  }
   if (!(MOBILE_SCREENS as readonly string[]).includes(screen)) return null
 
+  if (screen === 'care') {
+    return { screen, careTab: subTab === 'feed' ? 'feed' : 'water', legacy: subTab !== 'feed' && subTab !== 'water' }
+  }
   return { screen: screen as MobileScreen }
 }
 
-function writeMobileHash(screen: MobileScreen, mode: 'push' | 'replace') {
-  const next = `#/${screen}`
+function writeMobileHash(
+  screen: MobileScreen,
+  mode: 'push' | 'replace',
+  careTab: CareTab = 'water',
+) {
+  const next = screen === 'care' ? `#/care/${careTab}` : `#/${screen}`
   if (window.location.hash === next) return
 
   if (mode === 'push') window.location.hash = next
@@ -95,6 +134,8 @@ interface MobileShellProps {
   onCloudCancelPasswordChallenge: () => void
   onCloudChangePassword: (newPassword: string) => Promise<boolean>
   onCloudLogout: () => Promise<void>
+  openCareWater?: boolean
+  onReminderOpenHandled?: () => void
   children: ReactNode
 }
 
@@ -128,25 +169,49 @@ export function MobileShell({
   onCloudCancelPasswordChallenge,
   onCloudChangePassword,
   onCloudLogout,
+  openCareWater = false,
+  onReminderOpenHandled,
   children,
 }: MobileShellProps) {
   const [screen, setScreen] = useState<MobileScreen>('collection')
+  const [careTab, setCareTab] = useState<CareTab>('water')
   const [expandedPlantId, setExpandedPlantId] = useState<number | undefined>()
 
-  const selectScreen = useCallback((next: MobileScreen, mode: 'push' | 'replace' = 'push') => {
-    writeMobileHash(next, mode)
+  const selectScreen = useCallback((
+    next: MobileScreen,
+    mode: 'push' | 'replace' = 'push',
+    nextCareTab?: CareTab,
+  ) => {
+    const tab = nextCareTab ?? careTab
+    writeMobileHash(next, mode, tab)
     setScreen(next)
+    if (next === 'care') setCareTab(tab)
     if (next !== 'collection') setExpandedPlantId(undefined)
+  }, [careTab])
+
+  const selectCareTab = useCallback((next: CareTab) => {
+    setCareTab(next)
+    writeMobileHash('care', 'replace', next)
   }, [])
 
   useEffect(() => {
     const restored = readMobileHash(window.location.hash)
-    if (restored) setScreen(restored.screen)
-    else writeMobileHash('collection', 'replace')
+    if (restored) {
+      setScreen(restored.screen)
+      if (restored.careTab) setCareTab(restored.careTab)
+      if (restored.legacy || restored.screen === 'care' && !restored.careTab) {
+        writeMobileHash(restored.screen, 'replace', restored.careTab)
+      }
+    } else {
+      writeMobileHash('collection', 'replace')
+    }
 
     const syncFromHash = () => {
       const next = readMobileHash(window.location.hash)
-      if (next) setScreen(next.screen)
+      if (next) {
+        setScreen(next.screen)
+        if (next.careTab) setCareTab(next.careTab)
+      }
     }
 
     window.addEventListener('hashchange', syncFromHash)
@@ -156,6 +221,14 @@ export function MobileShell({
       window.removeEventListener('popstate', syncFromHash)
     }
   }, [])
+
+  useEffect(() => {
+    // A watering reminder tap lands on the Care tab's Water sub-tab. Replace
+    // the current hash so the back gesture still leads to the previous screen.
+    if (!openCareWater) return
+    selectScreen('care', 'replace', 'water')
+    onReminderOpenHandled?.()
+  }, [openCareWater, selectScreen, onReminderOpenHandled])
 
   // MainActivity forwards the Android hardware back button to this event so
   // the shell can close the topmost UI instead of quitting the app.
@@ -182,8 +255,8 @@ export function MobileShell({
 
   const navItems = [
     { id: 'collection', label: 'Collection', icon: LayoutGrid, count: rows.length },
-    { id: 'water', label: 'Water', icon: Droplets, count: dueRows.length },
-    { id: 'feed', label: 'Feed', icon: Leaf, count: dueFeedRows.length },
+    { id: 'care', label: 'Care', icon: Sprout, count: dueRows.length + dueFeedRows.length },
+    { id: 'calendar', label: 'Calendar', icon: CalendarDays, count: undefined },
     { id: 'account', label: 'Account', icon: UserRound, count: undefined },
   ] as const
 
@@ -220,28 +293,34 @@ export function MobileShell({
             />
           )}
 
-          {screen === 'water' && (
-            <MobileWaterScreen
-              rows={dueRows}
+          {screen === 'care' && (
+            <MobileCareTab
+              careTab={careTab}
+              onCareTabChange={selectCareTab}
+              dueRows={dueRows}
+              dueFeedRows={dueFeedRows}
               allRows={rows}
               loading={loading}
-              onAction={onWater}
+              feedingTrackedCount={feedingTrackedCount}
+              onWater={onWater}
               onWaterMany={onWaterMany}
+              onFertilize={onFertilize}
             />
           )}
 
-          {screen === 'feed' && (
-            <MobileCareScreen
-              variant="feed"
-              rows={dueFeedRows}
+          {screen === 'calendar' && (
+            <CareScheduleCalendar
+              rows={rows}
               loading={loading}
-              feedingTrackedCount={feedingTrackedCount}
-              onAction={onFertilize}
+              onWater={onWater}
+              onWaterMany={onWaterMany}
+              onFertilize={onFertilize}
             />
           )}
 
           {screen === 'account' && (
             <MobileAccountScreen
+              rows={rows}
               plantCount={rows.length}
               onImport={onImport}
               onExport={onExport}
@@ -355,7 +434,7 @@ function MobileWaterScreen({
       </section>
 
       {roomDialogOpen && (
-        <MobileRoomWaterDialog
+        <RoomWaterDialog
           rows={allRows}
           onClose={() => setRoomDialogOpen(false)}
           onWaterMany={onWaterMany}
@@ -366,207 +445,102 @@ function MobileWaterScreen({
   )
 }
 
-interface MobileRoomWaterDialogProps {
-  rows: PlantRow[]
-  onClose: () => void
+interface MobileCareTabProps {
+  careTab: CareTab
+  onCareTabChange: (tab: CareTab) => void
+  dueRows: PlantRow[]
+  dueFeedRows: PlantRow[]
+  allRows: PlantRow[]
+  loading: boolean
+  feedingTrackedCount: number
+  onWater: (plant: Plant) => void
   onWaterMany: (plants: readonly Plant[]) => Promise<boolean>
-  onWatered: (count: number) => void
+  onFertilize: (plant: Plant) => void
 }
 
-function MobileRoomWaterDialog({
-  rows,
-  onClose,
+function MobileCareTab({
+  careTab,
+  onCareTabChange,
+  dueRows,
+  dueFeedRows,
+  allRows,
+  loading,
+  feedingTrackedCount,
+  onWater,
   onWaterMany,
-  onWatered,
-}: MobileRoomWaterDialogProps) {
-  const [room, setRoom] = useState('')
-  const [reviewing, setReviewing] = useState(false)
-  const [excludedIds, setExcludedIds] = useState<ReadonlySet<number>>(() => new Set())
-  const [busy, setBusy] = useState(false)
-  const submittingRef = useRef(false)
-  const dialogRef = useDialogFocus<HTMLElement>(onClose)
+  onFertilize,
+}: MobileCareTabProps) {
+  const tabRefs = useRef<Record<CareTab, HTMLButtonElement | null>>({ water: null, feed: null })
+  const counts: Record<CareTab, number> = { water: dueRows.length, feed: dueFeedRows.length }
 
-  const rooms = useMemo(
-    () => listPlantLocations(rows.map(({ plant }) => plant)),
-    [rows],
-  )
-  const roomOptions = useMemo(() => [
-    { value: '', label: 'Choose a room' },
-    ...rooms.map((name) => ({ value: name, label: name })),
-  ], [rooms])
-
-  const roomRows = useMemo(() => (room ? selectRoomRows(rows, room) : []), [room, rows])
-  const targets = useMemo(
-    () => roomRows
-      .map(({ plant }) => plant)
-      .filter((plant) => plant.id !== undefined && !excludedIds.has(plant.id)),
-    [excludedIds, roomRows],
-  )
-
-  // When the sheet moves from the picker to the review list, the original
-  // focused control is gone; keep keyboard focus inside the dialog.
-  useEffect(() => {
-    if (reviewing) dialogRef.current?.focus()
-  }, [dialogRef, reviewing])
-
-  const toggleExclusion = useCallback((plant: Plant) => {
-    const id = plant.id
-    if (id === undefined) return
-    setExcludedIds((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }, [])
-
-  const backToPicker = useCallback(() => {
-    setReviewing(false)
-    setExcludedIds(new Set())
-  }, [])
-
-  const confirm = useCallback(async () => {
-    if (submittingRef.current || targets.length === 0) return
-    submittingRef.current = true
-    setBusy(true)
-    const ok = await onWaterMany(targets)
-    submittingRef.current = false
-    setBusy(false)
-    if (ok) onWatered(targets.length)
-  }, [onWaterMany, onWatered, targets])
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let nextIndex: number
+    switch (event.key) {
+      case 'ArrowRight':
+        nextIndex = (index + 1) % CARE_TABS.length
+        break
+      case 'ArrowLeft':
+        nextIndex = (index - 1 + CARE_TABS.length) % CARE_TABS.length
+        break
+      case 'Home':
+        nextIndex = 0
+        break
+      case 'End':
+        nextIndex = CARE_TABS.length - 1
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    const nextTab = CARE_TABS[nextIndex]
+    onCareTabChange(nextTab)
+    tabRefs.current[nextTab]?.focus()
+  }
 
   return (
-    <div
-      className="dialog-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose()
-      }}
-    >
-      <section
-        className="plant-dialog mobile-filter-sheet mobile-room-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="mobile-room-title"
-        tabIndex={-1}
-        ref={dialogRef}
-      >
-        <div className="dialog-header">
-          <div>
-            <p className="eyebrow">WATERING</p>
-            <h2 id="mobile-room-title">{reviewing ? room : 'Water a room'}</h2>
-          </div>
+    <section className="mobile-care-tab">
+      <div className="mobile-care-tabs" role="tablist" aria-label="Care lists">
+        {CARE_TABS.map((tab, index) => (
           <button
+            key={tab}
+            ref={(node) => { tabRefs.current[tab] = node }}
             type="button"
-            className="icon-button"
-            data-autofocus
-            aria-label="Close dialog"
-            onClick={onClose}
+            role="tab"
+            id={`mobile-care-tab-${tab}`}
+            aria-selected={careTab === tab}
+            aria-controls="mobile-care-panel"
+            aria-label={`${CARE_TAB_LABELS[tab]} (${counts[tab]} due)`}
+            tabIndex={careTab === tab ? 0 : -1}
+            className={careTab === tab ? 'mobile-care-tab-button is-active' : 'mobile-care-tab-button'}
+            onClick={() => onCareTabChange(tab)}
+            onKeyDown={(event) => handleTabKeyDown(event, index)}
           >
-            <X size={19} aria-hidden="true" />
+            <span>{CARE_TAB_LABELS[tab]}</span>
+            <span className="mobile-care-tab-count" aria-hidden="true">{counts[tab]}</span>
           </button>
-        </div>
+        ))}
+      </div>
 
-        {reviewing ? (
-          <>
-            <p className="dialog-intro">
-              Leave out any plants you did not water, then confirm the rest.
-            </p>
-            <ul className="mobile-care-list mobile-room-list">
-              {roomRows.map(({ plant, daysLeft, now }) => {
-                const excluded = plant.id !== undefined && excludedIds.has(plant.id)
-                return (
-                  <li
-                    key={plant.id}
-                    className={excluded ? 'mobile-care-row is-excluded' : 'mobile-care-row'}
-                  >
-                    <span className="mobile-care-copy">
-                      <strong>{plant.name}</strong>
-                      <small>{plant.location || plant.environment}</small>
-                    </span>
-                    <span className="mobile-care-detail">
-                      {daysLeft <= 0 ? 'Water today' : formatResolvedCareDetail(resolveWateringInterval(plant, new Date(now ?? Date.now())))}
-                    </span>
-                    <span className="mobile-room-status" aria-hidden="true">
-                      {excluded ? 'Not watering' : 'Included'}
-                    </span>
-                    <button
-                      type="button"
-                      className="mobile-room-exclude"
-                      aria-pressed={excluded}
-                      aria-label={`Leave out ${plant.name}`}
-                      onClick={() => toggleExclusion(plant)}
-                    >
-                      <X size={16} aria-hidden="true" />
-                      <span>Leave out</span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-            {targets.length === 0 && (
-              <div className="mobile-empty mobile-room-empty">
-                <h3>Nothing left to water</h3>
-                <p>Put a plant back, or close this sheet to cancel.</p>
-              </div>
-            )}
-            <footer className="dialog-footer">
-              <div>
-                <button type="button" className="button button-outline" onClick={backToPicker}>
-                  Back
-                </button>
-                <button
-                  type="button"
-                  className="button button-primary mobile-room-confirm"
-                  disabled={busy || targets.length === 0}
-                  onClick={() => void confirm()}
-                >
-                  <Droplets size={16} aria-hidden="true" />
-                  Water plants ({targets.length})
-                </button>
-              </div>
-            </footer>
-          </>
+      <div id="mobile-care-panel" role="tabpanel" aria-labelledby={`mobile-care-tab-${careTab}`}>
+        {careTab === 'water' ? (
+          <MobileWaterScreen
+            rows={dueRows}
+            allRows={allRows}
+            loading={loading}
+            onAction={onWater}
+            onWaterMany={onWaterMany}
+          />
         ) : (
-          <>
-            <p className="dialog-intro">
-              Choose a room to see all its plants, including ones that are not due yet.
-            </p>
-            <div className="mobile-filter-fields">
-              <label className="mobile-filter-field">
-                <span>Room</span>
-                <FilterSelect
-                  label="Choose a room"
-                  value={room}
-                  options={roomOptions}
-                  onChange={(value) => setRoom(value)}
-                />
-              </label>
-              {rooms.length === 0 && (
-                <p className="mobile-room-empty">Add a room to a plant to water by room.</p>
-              )}
-            </div>
-            <footer className="dialog-footer">
-              <div>
-                <button type="button" className="button button-outline" onClick={onClose}>
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="button button-primary"
-                  disabled={!room || roomRows.length === 0}
-                  onClick={() => {
-                    setExcludedIds(new Set())
-                    setReviewing(true)
-                  }}
-                >
-                  Review {roomRows.length} {roomRows.length === 1 ? 'plant' : 'plants'}
-                </button>
-              </div>
-            </footer>
-          </>
+          <MobileCareScreen
+            variant="feed"
+            rows={dueFeedRows}
+            loading={loading}
+            feedingTrackedCount={feedingTrackedCount}
+            onAction={onFertilize}
+          />
         )}
-      </section>
-    </div>
+      </div>
+    </section>
   )
 }
 
@@ -590,6 +564,15 @@ function MobileCareScreen({
   const overdueText = isWater
     ? 'Plants whose watering day has arrived.'
     : 'Plants whose feeding day has arrived.'
+  const [calendarNotice, setCalendarNotice] = useState('')
+
+  async function handleCalendarEvent(row: PlantRow) {
+    setCalendarNotice('')
+    const result = await openDeviceCareEvent(row, isWater ? 'watering' : 'feeding')
+    if (result === 'unavailable') {
+      setCalendarNotice('No calendar app could open the event. You can still care for your plants here.')
+    }
+  }
 
   return (
     <section className="mobile-care-screen">
@@ -620,35 +603,50 @@ function MobileCareScreen({
         </div>
       ) : (
         <ul className="mobile-care-list">
-          {rows.map(({ plant, now }) => (
-            <li key={plant.id} className="mobile-care-row">
-              <span className="mobile-care-copy">
-                <strong>{plant.name}</strong>
-                <small>{plant.location || plant.environment}</small>
-              </span>
-              <span className="mobile-care-detail">
-                {isWater
-                  ? formatResolvedCareDetail(resolveWateringInterval(plant, new Date(now ?? Date.now())))
-                  : formatResolvedCareDetail(resolveFeedingInterval(plant, new Date(now ?? Date.now())))}
-              </span>
-              <button
-                type="button"
-                className="mobile-care-done"
-                aria-label={isWater ? `Mark ${plant.name} as watered` : `Mark ${plant.name} as fed`}
-                onClick={() => onAction(plant)}
-              >
-                <Check size={17} aria-hidden="true" />
-                <span>{isWater ? 'Watered' : 'Fed'}</span>
-              </button>
-            </li>
-          ))}
+          {rows.map((row) => {
+            const { plant, now } = row
+            return (
+              <li key={plant.id} className="mobile-care-row">
+                <span className="mobile-care-copy">
+                  <strong>{plant.name}</strong>
+                  <small>{plant.location || plant.environment}</small>
+                </span>
+                <span className="mobile-care-detail">
+                  {isWater
+                    ? formatResolvedCareDetail(resolveWateringInterval(plant, new Date(now ?? Date.now())))
+                    : formatResolvedCareDetail(resolveFeedingInterval(plant, new Date(now ?? Date.now())))}
+                </span>
+                <div className="mobile-care-actions">
+                  <button
+                    type="button"
+                    className="mobile-care-calendar"
+                    aria-label={`Add ${isWater ? 'watering' : 'feeding'} to calendar for ${plant.name}`}
+                    onClick={() => { void handleCalendarEvent(row) }}
+                  >
+                    <CalendarPlus size={19} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="mobile-care-done"
+                    aria-label={isWater ? `Mark ${plant.name} as watered` : `Mark ${plant.name} as fed`}
+                    onClick={() => onAction(plant)}
+                  >
+                    <Check size={17} aria-hidden="true" />
+                    <span>{isWater ? 'Watered' : 'Fed'}</span>
+                  </button>
+                </div>
+              </li>
+            )
+          })}
         </ul>
       )}
+      {calendarNotice && <p className="mobile-care-notice" role="status">{calendarNotice}</p>}
     </section>
   )
 }
 
 interface MobileAccountScreenProps {
+  rows: PlantRow[]
   plantCount: number
   onImport: () => void
   onExport: () => void
@@ -667,7 +665,7 @@ interface MobileAccountScreenProps {
 }
 
 function MobileAccountScreen({
-  plantCount, onImport, onExport, cloudSession, cloudConfigured, cloudBusy, cloudError, cloudSync,
+  rows, plantCount, onImport, onExport, cloudSession, cloudConfigured, cloudBusy, cloudError, cloudSync,
   cloudPasswordChallenge, cloudNotice, onLogin, onCompleteNewPassword, onCancelPasswordChallenge, onChangePassword, onLogout,
 }: MobileAccountScreenProps) {
   const [resetOpen, setResetOpen] = useState(false)
@@ -678,6 +676,10 @@ function MobileAccountScreen({
     cancel: cancelLogout,
   } = useLogoutConfirm()
   const signedIn = cloudSession !== null
+  const [reminder, setReminder] = useState<ReminderStatus>(REMINDER_OFF)
+  const [reminderLoaded, setReminderLoaded] = useState(false)
+  const [reminderBusy, setReminderBusy] = useState(false)
+  const [reminderNotice, setReminderNotice] = useState('')
 
   useEffect(() => {
     // A successful reset signs out, so the nested dialog must not reopen on the
@@ -687,6 +689,44 @@ function MobileAccountScreen({
       cancelLogout()
     }
   }, [signedIn, cancelLogout])
+
+  useEffect(() => {
+    let active = true
+    void readReminderStatus().then((status) => {
+      if (!active) return
+      setReminder(status)
+      setReminderNotice(status.permission === 'denied' ? reminderBlockedMessage('denied') : '')
+      setReminderLoaded(true)
+    })
+    return () => { active = false }
+  }, [])
+
+  async function toggleReminder() {
+    if (reminderBusy || !reminderLoaded) return
+    setReminderBusy(true)
+    if (reminder.enabled) {
+      const disabled = await setDailyReminderEnabled(false)
+      if (disabled) await syncReminderSchedule(rows)
+      setReminder((current) => ({ ...current, enabled: disabled ? false : current.enabled }))
+      setReminderNotice(disabled ? '' : 'Daily reminders could not be changed on this device.')
+      setReminderBusy(false)
+      return
+    }
+
+    // Permission is requested only here, after the user asks for the reminder.
+    const permission = await requestReminderPermission()
+    if (permission !== 'granted') {
+      setReminder({ enabled: false, permission })
+      setReminderNotice(reminderBlockedMessage(permission))
+      setReminderBusy(false)
+      return
+    }
+    const enabled = await setDailyReminderEnabled(true)
+    if (enabled) await syncReminderSchedule(rows)
+    setReminder({ enabled, permission })
+    setReminderNotice(enabled ? '' : 'Daily reminders could not be saved on this device.')
+    setReminderBusy(false)
+  }
 
   return (
     <section className="mobile-account-screen">
@@ -773,6 +813,29 @@ function MobileAccountScreen({
             <Download size={18} aria-hidden="true" /> Export backup
           </button>
         </div>
+      </div>
+
+      <div className="mobile-account-card">
+        <span className="mobile-account-icon"><Bell size={24} aria-hidden="true" /></span>
+        <h2>Daily watering reminder</h2>
+        <p>
+          One local reminder per day when a plant's watering schedule says it is due, including overdue plants. No account, no internet, no third-party service.
+        </p>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={reminder.enabled}
+          aria-label="Daily watering reminder"
+          className={reminder.enabled ? 'mobile-reminder-switch is-on' : 'mobile-reminder-switch'}
+          disabled={!reminderLoaded || reminderBusy}
+          onClick={() => { void toggleReminder() }}
+        >
+          <span className="mobile-reminder-switch-track" aria-hidden="true">
+            <span className="mobile-reminder-switch-thumb" />
+          </span>
+          <span>{reminder.enabled ? 'On' : 'Off'}</span>
+        </button>
+        {reminderNotice && <p className="mobile-account-footnote" role="status">{reminderNotice}</p>}
       </div>
 
       {cloudPasswordChallenge && (
